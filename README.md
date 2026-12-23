@@ -2,7 +2,11 @@
 
 An original, dependency-free browser lane-defense game. Grow Wardens on a moonlit garden lawn, read the Hollow King's tells, hold five lanes against his Rotlings, then carry the same garden into **Endless Siege** — a never-ending battle that begins the moment the boss falls.
 
+**▶ Play online:** https://dong-xiao.github.io/brambleguard/
+
 **No Plants vs. Zombies, PopCap, or Nintendo assets, names, sounds, or code are used.** Every illustration is procedural Canvas art, every sound is synthesized WebAudio, and the game runs completely offline.
+
+*Play beside the tank game: [Steel Bastion](https://dong-xiao.github.io/steel-bastion/).*
 
 ![Brambleguard title screen](screenshots/title.png)
 

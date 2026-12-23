@@ -35,7 +35,7 @@
   }
 
   function blankHover() {
-    return { x: -1, y: -1, cell: null, sun: null, uiSeed: -1, uiTrowel: false, uiTitle: null, uiButton: null };
+    return { x: -1, y: -1, cell: null, sun: null, uiSeed: -1, uiTrowel: false, uiTitle: null, uiScene: -1, uiButton: null };
   }
 
   const G = {
@@ -43,6 +43,7 @@
     elapsed: 0,
     state: 'title',
     mode: 'boss',
+    scene: 0,
     sun: 150,
     seedCooldowns: [0, 0, 0, 0, 0, 0],
     selectedSeed: -1,
@@ -75,9 +76,20 @@
     runSummary: null,
     hover: blankHover(),
     guideOpen: false,
-    save: { endlessUnlocked: false, bestWave: 0, bossWins: 0, muted: false },
+    scorched: [],
+    cardFreeze: [0, 0, 0, 0, 0, 0],
+    frostTimer: 0,
+    save: {
+      scenesCleared: [false, false, false, false],
+      endlessUnlocked: false,
+      bestWave: 0,
+      bossWins: 0,
+      muted: false,
+      selectedScene: 0,
+    },
   };
   let audioReady = false;
+  let autoPauseOnHide = true;
   function ensureAudio() {
     if (!audioReady) {
       audioReady = true;
@@ -96,20 +108,56 @@
       const raw = window.localStorage.getItem(SAVE_KEY);
       if (raw) {
         const data = JSON.parse(raw);
+        const legacyUnlocked = !!data.endlessUnlocked;
+        let cleared;
+        if (Array.isArray(data.scenesCleared)) {
+          cleared = [0, 1, 2, 3].map((i) => !!data.scenesCleared[i]);
+        } else if (legacyUnlocked) {
+          // Old save had only one boss scene; treat its completed campaign as all four scenes cleared.
+          cleared = [true, true, true, true];
+        } else if (Number(data.bossWins) > 0) {
+          cleared = [true, false, false, false];
+        } else {
+          cleared = [false, false, false, false];
+        }
+        const allCleared = cleared.every(Boolean);
         G.save = {
-          endlessUnlocked: !!data.endlessUnlocked,
+          scenesCleared: cleared,
+          endlessUnlocked: !!(legacyUnlocked || allCleared),
           bestWave: Math.max(0, Number(data.bestWave) || 0),
           bossWins: Math.max(0, Number(data.bossWins) || 0),
           muted: !!data.muted,
+          selectedScene: Math.max(0, Math.min(3, Math.floor(Number(data.selectedScene) || 0))),
         };
       }
     } catch (_err) { /* storage unavailable */ }
+    if (!isSceneUnlocked(G.save.selectedScene)) G.save.selectedScene = highestUnlockedScene();
     A.setMuted(!!G.save.muted);
   }
   function saveGame() {
     try {
       window.localStorage.setItem(SAVE_KEY, JSON.stringify(G.save));
     } catch (_err) { /* ignore */ }
+  }
+  function sceneDef() {
+    return D.SCENES[G.scene] || D.SCENES[0];
+  }
+  function isSceneUnlocked(i) {
+    if (i <= 0) return true;
+    if (G.save.endlessUnlocked) return true;
+    return !!(G.save.scenesCleared && G.save.scenesCleared[i - 1]);
+  }
+  function highestUnlockedScene() {
+    let best = 0;
+    for (let i = 0; i < D.SCENES.length; i++) if (isSceneUnlocked(i)) best = i;
+    return best;
+  }
+  function isCellBlocked(row, col) {
+    if (row < 0 || col < 0 || row >= D.LAWN.rows || col >= D.LAWN.cols) return true;
+    const scene = sceneDef();
+    if (scene.blockedSet && scene.blockedSet.has(row * D.LAWN.cols + col)) return true;
+    for (const sc of G.scorched) if (sc.timer > 0 && sc.row === row && sc.col === col) return true;
+    return false;
   }
 
   // -------------------------------------------------------------------------
@@ -141,19 +189,21 @@
   }
 
   function createBoss() {
+    const scene = sceneDef();
     return {
       x: D.BOSS_X,
       baseY: D.BOSS_BASE_Y,
-      maxHp: D.BOSS.maxHp,
-      hp: D.BOSS.maxHp,
+      name: scene.bossName,
+      maxHp: scene.boss.maxHp,
+      hp: scene.boss.maxHp,
       phase: 1,
       dead: false,
       flash: 0,
       pose: null,
       poseTimer: 0,
-      stompTimer: 16,
+      stompTimer: scene.boss.prep.stomp,
       boulderTimer: 999,
-      addTimer: 11,
+      addTimer: scene.boss.prep.add,
     };
   }
 
@@ -228,22 +278,32 @@
     G.skySunTimer = D.SKY_SUN.first;
     G.hover = blankHover();
     G.titleNotice = { text: '', t: 0 };
+    G.scorched = [];
+    G.cardFreeze = [0, 0, 0, 0, 0, 0];
+    G.frostTimer = 0;
     if (canvas) canvas.style.cursor = 'default';
   }
 
-  function prepareTitle() {
+  function prepareTitle(sceneIndex) {
+    let idx = sceneIndex == null ? Math.floor(Number(G.save.selectedScene) || 0) : Math.floor(Number(sceneIndex) || 0);
+    idx = Math.max(0, Math.min(D.SCENES.length - 1, idx));
+    if (!isSceneUnlocked(idx)) idx = highestUnlockedScene();
     clearRun();
+    const scene = D.SCENES[idx];
     G.state = 'title';
     G.mode = 'boss';
-    G.sun = D.START_SUN.boss;
+    G.scene = idx;
+    G.save.selectedScene = idx;
+    G.sun = scene.startSun;
     G.elapsed = 0;
-    // a living preview of the garden behind the menu
+    // a living preview of the selected scene behind the menu
     G.mowers = createMowers();
     const demo = [
       ['sunbloom', 0, 0], ['thornspitter', 1, 2], ['barkwall', 2, 4],
       ['frostbud', 3, 2], ['twinspike', 4, 0], ['emberpod', 2, 7],
     ];
     for (const [type, row, col] of demo) {
+      if (isCellBlocked(row, col)) continue;
       const p = createPlant(type, row, col);
       p.prodTimer = 999; p.cooldown = 999; p.fuse = 999;
       G.plants.push(p);
@@ -253,7 +313,6 @@
     spawnEnemy('bulwark', 4, { x: 836 });
     for (const e of G.enemies) { e.biteTimer = 999; e.speed = 0; }
     G.hearth = 100;
-    G.sun = 150;
     G.projectiles = [];
     G.suns = [];
     G.particles = [];
@@ -261,22 +320,75 @@
     G.floaters = [];
   }
 
-  function startRun(mode) {
+  function selectTitleScene(i) {
+    if (G.state !== 'title') return false;
+    i = Math.floor(Number(i));
+    if (!D.SCENES[i]) return false;
+    if (!isSceneUnlocked(i)) {
+      const need = Math.max(0, i - 1);
+      const prev = D.SCENES[need];
+      const text = i === 1
+        ? `Clear ${D.SCENES[0].name} to unlock ${D.SCENES[1].name}.`
+        : `Clear ${prev.name} first — ${D.SCENES[i].name} is still locked.`;
+      G.titleNotice = { text, t: 3.0 };
+      A.sfx.deny();
+      return false;
+    }
+    if (G.scene === i) return true;
+    prepareTitle(i);
+    saveGame();
+    A.sfx.select();
+    updateButtons();
+    return true;
+  }
+
+  function cycleTitleScene(dir) {
+    if (G.state !== 'title') return;
+    const n = D.SCENES.length;
+    let idx = G.scene;
+    for (let step = 1; step <= n; step++) {
+      idx = (idx + (dir >= 0 ? 1 : -1) + n) % n;
+      if (isSceneUnlocked(idx)) {
+        if (idx !== G.scene) selectTitleScene(idx);
+        return;
+      }
+    }
+  }
+
+  function startSelectedScene() {
+    if (G.state !== 'title' && G.state !== 'gameover' && G.state !== 'victory') return;
+    startRun('boss', G.scene);
+  }
+
+  function startRun(mode, sceneIndex) {
     mode = mode === 'endless' ? 'endless' : 'boss';
-    if (mode === 'endless' && !G.save.endlessUnlocked) return;
+    let idx = sceneIndex == null ? G.scene : Math.floor(Number(sceneIndex));
+    idx = Math.max(0, Math.min(D.SCENES.length - 1, idx || 0));
+    if (mode === 'boss' && !isSceneUnlocked(idx)) return false;
+    if (mode === 'endless' && !G.save.endlessUnlocked) return false;
     clearRun();
+    G.scene = idx;
+    G.save.selectedScene = idx;
     G.mode = mode;
     G.state = 'playing';
     G.elapsed = 0;
-    G.sun = D.START_SUN[mode];
+    const scene = D.SCENES[idx];
+    G.sun = mode === 'endless' ? D.ENDLESS.startSun : scene.startSun;
     G.skySunTimer = D.SKY_SUN.first;
     G.selectedSeed = -1;
     G.trowelMode = false;
     G.hearth = D.HEARTH_MAX;
     G.seedCooldowns = [0, 0, 0, 0, 0, 0];
+    G.cardFreeze = [0, 0, 0, 0, 0, 0];
+    G.frostTimer = scene.frost ? scene.frost.first : 0;
+    G.scorched = [];
     if (mode === 'boss') {
       G.boss = createBoss();
-      G.announce = { title: 'THE HOLLOW KING', sub: 'Hold five lanes. The garden is yours to defend.', tone: 'gold', t: 0, max: 2.7, big: true };
+      G.announce = {
+        title: scene.bossName.toUpperCase(),
+        sub: `Scene ${String(idx + 1).padStart(2, '0')} · ${scene.name} — hold five lanes.`,
+        tone: 'gold', t: 0, max: 2.7, big: true,
+      };
       A.sfx.roar();
     } else {
       G.boss = createBoss();
@@ -285,26 +397,32 @@
       G.wave = 0;
       G.waveState = 'intermission';
       G.waveTimer = D.ENDLESS.firstDelay;
-      G.announce = { title: 'ENDLESS SIEGE', sub: 'How long can the garden hold?', tone: 'cyan', t: 0, max: 2.5, big: true };
+      G.announce = {
+        title: 'ENDLESS SIEGE',
+        sub: `${scene.name} · How long can the garden hold?`,
+        tone: 'cyan', t: 0, max: 2.5, big: true,
+      };
       A.sfx.wave();
     }
+    saveGame();
     resetHover();
     updateButtons();
     if (canvas && canvas.focus) { try { canvas.focus({ preventScroll: true }); } catch (_err) { /* ignore */ } }
+    return true;
   }
 
   function tryStartEndlessFromTitle() {
     if (!G.save.endlessUnlocked) {
-      G.titleNotice = { text: 'Endless Siege unlocks when the Hollow King falls.', t: 2.8 };
+      G.titleNotice = { text: 'Clear all four scenes to unlock Endless Siege.', t: 2.8 };
       A.sfx.deny();
-      return;
+      return false;
     }
-    startRun('endless');
+    return startRun('endless', G.scene);
   }
 
   function retryRun() {
     if (G.state !== 'gameover') return;
-    startRun(G.mode === 'endless' ? 'endless' : 'boss');
+    startRun(G.mode === 'endless' ? 'endless' : 'boss', G.scene);
   }
 
   function returnToTitle() {
@@ -312,7 +430,7 @@
     if (G.state === 'playing' || G.state === 'paused' || G.state === 'victory' || G.state === 'gameover') {
       saveGame();
     }
-    prepareTitle();
+    prepareTitle(G.save.selectedScene);
     updateButtons();
   }
 
@@ -724,7 +842,8 @@
       return;
     }
     const ratio = b.hp / b.maxHp;
-    const phase = ratio <= D.BOSS.phaseThresholds[1] ? 3 : ratio <= D.BOSS.phaseThresholds[0] ? 2 : 1;
+    const thresholds = sceneDef().boss.phaseThresholds;
+    const phase = ratio <= thresholds[1] ? 3 : ratio <= thresholds[0] ? 2 : 1;
     if (phase > b.phase) enterBossPhase(phase);
   }
 
@@ -735,20 +854,20 @@
     b.stompTimer = Math.min(b.stompTimer, 2.6);
     b.addTimer = Math.min(b.addTimer, 1.2);
     if (phase >= 2) b.boulderTimer = Math.min(b.boulderTimer, 5.6);
+    const scene = sceneDef();
+    if (scene.frost) G.frostTimer = Math.min(G.frostTimer, 2.0);
     G.announce = {
-      title: D.BOSS.phaseNames[phase - 1],
-      sub: phase === 2 ? 'The King tears free. Boulders fall and the roots strike.' : 'The hollow heart blazes. Survive the Root Rage.',
+      title: scene.boss.phaseNames[phase - 1],
+      sub: phase === 2 ? 'The crown tears free. Boulders fall and the roots strike.' : 'The crowned heart blazes. Survive the final rage.',
       tone: phase === 2 ? 'peach' : 'rose',
       t: 0, max: 2.5, big: true,
     };
     A.sfx.phase();
     A.sfx.roar();
     G.hurtFlash = 0.32;
-    addRing(b.x, 380, 20, 180, 0.75, BOSS_COLOR(phase), 4, 0.8);
-    burstGlow(b.x - 30, 380, 20, '255, 150, 100', '#ffe0b0', 1.2);
-  }
-  function BOSS_COLOR(phase) {
-    return phase === 2 ? '#ff8a5c' : phase === 3 ? '#ff5f80' : '#ffb454';
+    const colr = scene.boss.colors[phase] || scene.boss.colors[1];
+    addRing(b.x, 380, 20, 180, 0.75, colr.hex, 4, 0.8);
+    burstGlow(b.x - 30, 380, 20, colr.rgb, colr.soft, 1.2);
   }
 
   // -------------------------------------------------------------------------
@@ -825,7 +944,7 @@
   function scheduleBoulder() {
     const b = G.boss;
     if (!b || b.dead) return;
-    const ph = D.BOSS.phases[b.phase];
+    const ph = sceneDef().boss.phases[b.phase];
     if (!ph || !ph.boulder) return;
     const count = ph.boulderCount || 1;
     const plantCells = G.plants.filter((p) => !p.dead).map((p) => ({ row: p.row, col: p.col }));
@@ -856,7 +975,15 @@
     }
   }
 
+  function addScorch(row, col, duration) {
+    for (const sc of G.scorched) {
+      if (sc.row === row && sc.col === col) { sc.timer = Math.max(sc.timer, duration); return; }
+    }
+    G.scorched.push({ row, col, timer: duration });
+  }
+
   function updateTelegraphs(dt) {
+    const scene = sceneDef();
     for (let i = G.telegraphs.length - 1; i >= 0; i--) {
       const tg = G.telegraphs[i];
       tg.timer -= dt;
@@ -871,7 +998,7 @@
         A.sfx.stomp();
         burstGlow(ix, iy - 10, 8, '255, 170, 130', '#ffe0c0', 0.9);
         if (target) {
-          damagePlant(target, D.BOSS.stompDamage, 'stomp');
+          damagePlant(target, scene.boss.stompDamage, 'stomp');
           addFloater('STOMPED', ix, iy - 46, D.PAL.rose, 15, 0.9, 'display');
         }
         G.hurtFlash = Math.max(G.hurtFlash, 0.14);
@@ -879,8 +1006,12 @@
         const target = plantAt(tg.row, tg.col);
         rockImpactFx(tg.x, tg.y);
         A.sfx.rock();
+        if (scene.scorch) {
+          addScorch(tg.row, tg.col, scene.scorch.duration);
+          addRing(tg.x, tg.y + 12, 16, 62, 0.5, '#ff9a55', 2.6, 0.55);
+        }
         if (target && !target.dead) {
-          damagePlant(target, D.BOSS.boulderDamage, 'rock');
+          damagePlant(target, scene.boss.boulderDamage, 'rock');
           addFloater('CRUSHED', tg.x, tg.y - 46, D.PAL.peach, 14, 0.9, 'display');
         }
         G.hurtFlash = Math.max(G.hurtFlash, 0.12);
@@ -891,9 +1022,16 @@
   function bossSpawnAdds() {
     const b = G.boss;
     if (!b || b.dead) return;
-    const ph = D.BOSS.phases[b.phase];
+    const ph = sceneDef().boss.phases[b.phase];
     let count = ph.addCount || 1;
     if (ph.addExtraChance && Math.random() < ph.addExtraChance) count += 1;
+    const sceneBoss = sceneDef().boss;
+    if (sceneBoss.addCaps) {
+      const alive = G.enemies.filter((e) => !e.dead).length;
+      const cap = sceneBoss.addCaps[Math.max(0, Math.min(2, b.phase - 1))];
+      count = Math.min(count, Math.max(0, cap - alive));
+    }
+    if (count <= 0) return;
     const scale = D.BOSS.addScale(b.phase);
     for (let i = 0; i < count; i++) {
       const type = weightedPick(ph.weights);
@@ -914,7 +1052,7 @@
       b.poseTimer -= dt;
       if (b.poseTimer <= 0) b.pose = null;
     }
-    const ph = D.BOSS.phases[b.phase];
+    const ph = sceneDef().boss.phases[b.phase];
     b.stompTimer -= dt;
     if (b.stompTimer <= 0) {
       scheduleStomp();
@@ -938,6 +1076,9 @@
     if (G.state !== 'playing') return;
     const b = G.boss;
     if (!b) return;
+    const scene = sceneDef();
+    const idx = G.scene;
+    const isFinal = idx >= D.SCENES.length - 1;
     b.hp = 0;
     b.dead = true;
     b.pose = null;
@@ -946,11 +1087,22 @@
     G.projectiles = [];
     for (const e of G.enemies) if (!e.dead) killEnemy(e);
     G.enemies = [];
-    G.save.endlessUnlocked = true;
+    if (!Array.isArray(G.save.scenesCleared)) G.save.scenesCleared = [false, false, false, false];
+    G.save.scenesCleared[idx] = true;
     G.save.bossWins = (G.save.bossWins || 0) + 1;
+    if (isFinal) G.save.endlessUnlocked = true;
+    if (!isFinal) G.save.selectedScene = idx + 1;
     saveGame();
     G.state = 'victory';
+    const next = isFinal ? null : D.SCENES[idx + 1];
     G.victory = {
+      kind: isFinal ? 'final' : 'scene',
+      sceneIndex: idx,
+      sceneName: scene.name,
+      bossName: scene.bossName,
+      nextSceneIndex: next ? idx + 1 : null,
+      nextSceneName: next ? next.name : null,
+      nextBossName: next ? next.bossName : null,
       time: G.elapsed, kills: G.stats.kills, plants: G.stats.plantsPlanted,
       sun: G.stats.sunCollected, bossWins: G.save.bossWins,
     };
@@ -960,16 +1112,27 @@
     G.announce = null;
     G.hurtFlash = 0;
     A.sfx.victory();
-    G.rings.push({ x: b.x, y: 380, r0: 20, r1: 240, life: 0.9, maxLife: 0.9, color: D.PAL.gold, width: 5, flat: 0.85 });
+    const colr = scene.boss.colors[b.phase] || scene.boss.colors[1];
+    G.rings.push({ x: b.x, y: 380, r0: 20, r1: 240, life: 0.9, maxLife: 0.9, color: colr.hex, width: 5, flat: 0.85 });
     G.rings.push({ x: b.x, y: 380, r0: 10, r1: 150, life: 0.7, maxLife: 0.7, color: D.PAL.mint, width: 3, flat: 0.85 });
-    burstGlow(b.x - 30, 340, 26, '255, 208, 140', '#fff0c8', 1.5);
+    burstGlow(b.x - 30, 340, 26, colr.rgb, colr.soft, 1.5);
     burstLeaves(b.x - 20, 360, 22, ['#8be0b0', '#f7d488', '#4f9a62', '#ffd166'], 1.35);
     smokePuff(b.x, 380, 9, 16, 1.3);
     updateButtons();
   }
 
+  function advanceFromVictory() {
+    if (G.state !== 'victory' || !G.victory) return;
+    if (G.victory.kind === 'scene') {
+      startRun('boss', G.victory.nextSceneIndex);
+    } else {
+      continueEndlessFromVictory();
+    }
+  }
+
   function continueEndlessFromVictory() {
     if (G.state !== 'victory') return;
+    if (G.victory && G.victory.kind === 'scene') { startRun('boss', G.victory.nextSceneIndex); return; }
     G.mode = 'endless';
     G.state = 'playing';
     for (const p of G.plants) {
@@ -996,6 +1159,9 @@
     G.hearthPulse = 0;
     G.sun = Math.min(9999, G.sun + 100);
     G.seedCooldowns = [0, 0, 0, 0, 0, 0];
+    G.cardFreeze = [0, 0, 0, 0, 0, 0];
+    G.scorched = [];
+    G.frostTimer = sceneDef().frost ? sceneDef().frost.first : 0;
     G.selectedSeed = -1;
     G.trowelMode = false;
     G.skySunTimer = D.SKY_SUN.first;
@@ -1010,7 +1176,8 @@
     G.elapsed = 0;
     G.victory = null;
     G.runSummary = null;
-    G.announce = { title: 'ENDLESS SIEGE', sub: 'The King is gone. The night is not.', tone: 'cyan', t: 0, max: 2.7, big: true };
+    const region = sceneDef();
+    G.announce = { title: 'ENDLESS SIEGE', sub: `${region.bossName} is gone. The night is not.`, tone: 'cyan', t: 0, max: 2.7, big: true };
     resetHover();
     A.sfx.heal();
     A.sfx.phase();
@@ -1125,6 +1292,9 @@
     G.runSummary = {
       mode: G.mode,
       reason: reason || 'hearth',
+      scene: G.scene,
+      sceneName: sceneDef().name,
+      bossName: sceneDef().bossName,
       wave: G.wave,
       bestWave: G.save.bestWave,
       time: G.elapsed,
@@ -1139,6 +1309,39 @@
     resetHover();
     A.sfx.defeat();
     updateButtons();
+  }
+
+  // -------------------------------------------------------------------------
+  // Scene modifiers: frost-locked seed cards
+  // -------------------------------------------------------------------------
+  function freezeRandomCard() {
+    const scene = sceneDef();
+    if (!scene.frost) return false;
+    const ready = [];
+    for (let i = 0; i < 6; i++) if (G.cardFreeze[i] <= 0 && G.seedCooldowns[i] <= 0) ready.push(i);
+    if (!ready.length) return false;
+    const i = pick(ready);
+    G.cardFreeze[i] = scene.frost.duration;
+    if (G.selectedSeed === i) G.selectedSeed = -1;
+    A.sfx.frostShoot();
+    A.sfx.warn();
+    addFloater(`${D.PLANTS[D.SEED_ORDER[i]].name.toUpperCase()} FROZEN`, 640, 140, D.PAL.cyan, 15, 1.25, 'display');
+    return true;
+  }
+
+  function updateFrost(dt) {
+    const scene = sceneDef();
+    if (!scene.frost) return;
+    G.frostTimer -= dt;
+    if (G.frostTimer <= 0) {
+      if (freezeRandomCard()) {
+        let ti = 1;
+        if (G.mode === 'boss' && G.boss) ti = Math.max(0, Math.min(2, (G.boss.phase || 1) - 1));
+        G.frostTimer = scene.frost.intervals[ti] * rand(0.86, 1.14);
+      } else {
+        G.frostTimer = 1.2;
+      }
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -1168,6 +1371,12 @@
     if (G.hurtFlash > 0) G.hurtFlash = Math.max(0, G.hurtFlash - dt);
     if (G.hearthPulse > 0) G.hearthPulse = Math.max(0, G.hearthPulse - dt);
     for (let i = 0; i < 6; i++) G.seedCooldowns[i] = Math.max(0, G.seedCooldowns[i] - dt);
+    for (let i = 0; i < 6; i++) G.cardFreeze[i] = Math.max(0, G.cardFreeze[i] - dt);
+    if (G.scorched.length) {
+      for (const sc of G.scorched) sc.timer -= dt;
+      G.scorched = G.scorched.filter((sc) => sc.timer > 0);
+    }
+    updateFrost(dt);
 
     updateSky(dt);
     updateSuns(dt);
@@ -1205,14 +1414,19 @@
 
   function updateButtons() {
     const st = G.state;
-    const menu = st === 'title' || st === 'gameover' || st === 'victory';
-    if (btnBoss) btnBoss.disabled = !menu;
+    const menu = st === 'title' || st === 'gameover';
+    if (btnBoss) {
+      btnBoss.disabled = !menu;
+      const label = btnBoss.querySelector('.btn-label');
+      if (label) label.textContent = `Start Scene ${String((G.scene || 0) + 1).padStart(2, '0')}`;
+    }
     if (btnEndless) {
       const unlocked = !!G.save.endlessUnlocked;
-      btnEndless.disabled = !(menu && unlocked);
+      const canEndless = st === 'title' || st === 'gameover' || st === 'victory';
+      btnEndless.disabled = !(canEndless && unlocked);
       const label = btnEndless.querySelector('.btn-label');
       if (label) label.textContent = unlocked ? 'Endless Siege' : 'Endless: Locked';
-      btnEndless.title = unlocked ? 'Start a fresh Endless Siege' : 'Defeat the Hollow King to unlock Endless Siege';
+      btnEndless.title = unlocked ? 'Start a fresh Endless Siege' : 'Clear all four scenes to unlock Endless Siege';
     }
     if (btnPause) {
       btnPause.disabled = !(st === 'playing' || st === 'paused');
@@ -1271,7 +1485,7 @@
     if (G.guideOpen) { canvas.style.cursor = 'default'; return; }
     let c = 'default';
     if (G.state === 'title') {
-      if (h.uiTitle) c = 'pointer';
+      if (h.uiTitle || h.uiScene >= 0) c = 'pointer';
     } else if (G.state === 'victory' || G.state === 'gameover') {
       if (h.uiButton) c = 'pointer';
     } else if (G.state === 'playing') {
@@ -1284,8 +1498,13 @@
     const h = blankHover();
     h.x = p.x; h.y = p.y;
     if (G.state === 'title') {
-      if (inRect(p, D.TITLE_RECTS.boss)) h.uiTitle = 'boss';
-      else if (inRect(p, D.TITLE_RECTS.endless)) h.uiTitle = 'endless';
+      for (let i = 0; i < D.TITLE_SCENE_RECTS.length; i++) {
+        if (inRect(p, D.TITLE_SCENE_RECTS[i])) { h.uiScene = i; break; }
+      }
+      if (h.uiScene < 0) {
+        if (inRect(p, D.TITLE_RECTS.start)) h.uiTitle = 'start';
+        else if (inRect(p, D.TITLE_RECTS.endless)) h.uiTitle = 'endless';
+      }
     } else if (G.state === 'playing') {
       h.cell = D.cellAt(p.x, p.y);
       for (let i = G.suns.length - 1; i >= 0; i--) {
@@ -1317,7 +1536,7 @@
     if (G.state !== 'playing') return;
     const def = D.PLANTS[D.SEED_ORDER[i]];
     if (!def) return;
-    if (G.seedCooldowns[i] > 0 || G.sun < def.cost) {
+    if (G.seedCooldowns[i] > 0 || G.cardFreeze[i] > 0 || G.sun < def.cost) {
       A.sfx.deny();
       return;
     }
@@ -1354,7 +1573,7 @@
     const i = G.selectedSeed;
     const def = D.PLANTS[D.SEED_ORDER[i]];
     if (!def) return false;
-    if (G.seedCooldowns[i] > 0 || G.sun < def.cost || plantAt(row, col)) {
+    if (G.seedCooldowns[i] > 0 || G.cardFreeze[i] > 0 || G.sun < def.cost || plantAt(row, col) || isCellBlocked(row, col)) {
       A.sfx.deny();
       return false;
     }
@@ -1378,12 +1597,13 @@
     const p = canvasPoint(e);
     updateHover(p);
     if (G.state === 'title') {
-      if (G.hover.uiTitle === 'boss') startRun('boss');
+      if (G.hover.uiScene >= 0) selectTitleScene(G.hover.uiScene);
+      else if (G.hover.uiTitle === 'start') startSelectedScene();
       else if (G.hover.uiTitle === 'endless') tryStartEndlessFromTitle();
       return;
     }
     if (G.state === 'victory') {
-      if (G.hover.uiButton === 'continue') { A.sfx.click(); continueEndlessFromVictory(); }
+      if (G.hover.uiButton === 'continue') { A.sfx.click(); advanceFromVictory(); }
       return;
     }
     if (G.state === 'gameover') {
@@ -1416,6 +1636,7 @@
     'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6',
     'Numpad1', 'Numpad2', 'Numpad3', 'Numpad4', 'Numpad5', 'Numpad6',
     'KeyX', 'KeyP', 'Escape', 'KeyM', 'KeyH', 'KeyT', 'Enter', 'Space',
+    'KeyE', 'KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight',
   ]);
   function digitFromCode(code) {
     let m = /^Digit([1-6])$/.exec(code) || /^Numpad([1-6])$/.exec(code);
@@ -1449,19 +1670,22 @@
       return;
     }
     if (st === 'title') {
-      if (code === 'Enter' || code === 'Space' || digit === 1) startRun('boss');
-      else if (digit === 2) tryStartEndlessFromTitle();
+      if (code === 'Enter' || code === 'Space') startSelectedScene();
+      else if (code === 'KeyE') tryStartEndlessFromTitle();
+      else if (digit >= 1 && digit <= 4) selectTitleScene(digit - 1);
+      else if (code === 'ArrowLeft' || code === 'ArrowRight' || code === 'KeyA' || code === 'KeyD') {
+        cycleTitleScene(code === 'ArrowLeft' || code === 'KeyA' ? -1 : 1);
+      }
       return;
     }
     if (st === 'victory') {
-      if (code === 'Enter' || code === 'Space') continueEndlessFromVictory();
+      if (code === 'Enter' || code === 'Space') advanceFromVictory();
       return;
     }
     if (st === 'gameover') {
       if (code === 'Enter' || code === 'Space') retryRun();
-      else if (digit === 1) startRun('boss');
-      else if (digit === 2) {
-        if (G.save.endlessUnlocked) startRun('endless');
+      else if (code === 'KeyE') {
+        if (G.save.endlessUnlocked) startRun('endless', G.scene);
         else A.sfx.deny();
       }
     }
@@ -1480,13 +1704,13 @@
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         resetHover();
-        if (G.state === 'playing' && !G.guideOpen) togglePause();
+        if (autoPauseOnHide && G.state === 'playing' && !G.guideOpen) togglePause();
       }
     });
-    if (btnBoss) btnBoss.addEventListener('click', () => { ensureAudio(); startRun('boss'); });
+    if (btnBoss) btnBoss.addEventListener('click', () => { ensureAudio(); startSelectedScene(); });
     if (btnEndless) btnEndless.addEventListener('click', () => {
       ensureAudio();
-      if (G.save.endlessUnlocked) startRun('endless');
+      if (G.save.endlessUnlocked) startRun('endless', G.scene);
       else { A.sfx.deny(); }
     });
     if (btnPause) btnPause.addEventListener('click', () => { ensureAudio(); togglePause(); });
@@ -1537,8 +1761,12 @@
   window.__bramble = {
     state: () => G.state,
     snapshot: () => ({
-      state: G.state, mode: G.mode, sun: G.sun, hearth: G.hearth, elapsed: +G.elapsed.toFixed(2),
+      state: G.state, mode: G.mode, scene: G.scene + 1, sceneId: sceneDef().id, sceneName: sceneDef().name, bossName: sceneDef().bossName,
+      sun: G.sun, hearth: G.hearth, elapsed: +G.elapsed.toFixed(2),
       wave: G.wave, waveState: G.waveState, waveTimer: +G.waveTimer.toFixed(2), waveQueue: G.waveQueue.length,
+      scenesCleared: [...G.save.scenesCleared], selectedScene: (G.save.selectedScene || 0) + 1,
+      cardFreeze: G.cardFreeze.map((v) => +v.toFixed(2)), frostTimer: +(G.frostTimer || 0).toFixed(2), titleNotice: G.titleNotice ? { text: G.titleNotice.text, t: +G.titleNotice.t.toFixed(2) } : null,
+      scorched: G.scorched.map((sc) => ({ row: sc.row, col: sc.col, timer: +sc.timer.toFixed(2) })),
       waveTotal: G.waveTotal, selectedSeed: G.selectedSeed, trowelMode: G.trowelMode,
       seedCooldowns: G.seedCooldowns.map((v) => +v.toFixed(2)),
       plants: G.plants.map((p) => ({ type: p.type, row: p.row, col: p.col, hp: +p.hp.toFixed(0), maxHp: p.maxHp })),
@@ -1550,8 +1778,16 @@
       guideOpen: G.guideOpen, victory: G.victory, runSummary: G.runSummary, muted: !!G.save.muted,
       announce: G.announce ? { title: G.announce.title, t: +G.announce.t.toFixed(2), max: G.announce.max } : null,
     }),
-    start: (mode) => startRun(mode || 'boss'),
-    unlockEndless: () => { G.save.endlessUnlocked = true; saveGame(); updateButtons(); },
+    start: (mode, scene) => startRun(mode || 'boss', scene == null ? G.scene : scene),
+    selectScene: (i) => selectTitleScene(i),
+    cycleScene: (dir) => cycleTitleScene(dir),
+    startSelected: () => startSelectedScene(),
+    unlockEndless: () => { G.save.scenesCleared = [true, true, true, true]; G.save.endlessUnlocked = true; saveGame(); updateButtons(); },
+    freezeCards: (n) => { G.cardFreeze = [0, 0, 0, 0, 0, 0]; for (let i = 0; i < 6; i++) G.cardFreeze[i] = i < (n == null ? 1 : n) ? 4.5 : 0; },
+    triggerFrost: () => freezeRandomCard(),
+    simulate: (sec) => { const steps = Math.min(60 * 180, Math.round((Number(sec) || 0) * 60)); for (let i = 0; i < steps; i++) { if (G.state !== 'playing') break; update(1 / 60); } return G.state; },
+    setAutoPause: (v) => { autoPauseOnHide = v !== false; },
+    scorchCell: (row, col, duration) => addScorch(row, col, duration == null ? 4.5 : duration),
     addSun: (n) => { G.sun = Math.min(9999, G.sun + (n || 0)); },
     placePlant: (type, row, col) => { if (!D.PLANTS[type]) return null; const p = createPlant(type, row, col); if (G.state === 'title') { /* preview not used */ } G.plants.push(p); return { x: p.x, y: p.y }; },
     spawnEnemy: (type, lane, x) => { if (!D.ENEMIES[type] || G.state !== 'playing') return null; const e = spawnEnemy(type, lane, { x: x == null ? D.LAWN.right + 40 : x }); return { lane: e.lane, x: e.x, hp: e.hp }; },
@@ -1562,6 +1798,7 @@
     winBoss: () => { if (G.boss) { G.boss.hp = 1; damageBoss(1, 360); } },
     defeatBoss: () => { if (G.state === 'playing' && G.mode === 'boss') defeatBoss(); },
     continueEndless: () => continueEndlessFromVictory(),
+    advanceVictory: () => advanceFromVictory(),
     startNextWave: () => { if (G.state === 'playing' && G.mode === 'endless') { G.waveQueue = []; G.enemies = []; waveCleared(); G.waveTimer = 0.05; } },
     clearWave: () => { if (G.state !== 'playing' || G.mode !== 'endless') return; G.waveQueue = []; for (const e of G.enemies) if (!e.dead) killEnemy(e); },
     damageHearth: (n) => hurtHearth(n == null ? 20 : n),

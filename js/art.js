@@ -6,7 +6,7 @@
   const { W, H, PAL, FONT, LAWN } = D;
   const TAU = Math.PI * 2;
 
-  let bgCanvas = null;
+  let bgCanvases = [];
   let vignetteCanvas = null;
   let seedIcons = {};
 
@@ -169,7 +169,7 @@
   // -------------------------------------------------------------------------
   // Static background
   // -------------------------------------------------------------------------
-  function buildBackground() {
+  function buildBaseBackground() {
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
     const g = c.getContext('2d');
@@ -425,6 +425,157 @@
     return c;
   }
 
+  // -------------------------------------------------------------------------
+  // Per-scene grading and blocked ground tiles
+  // -------------------------------------------------------------------------
+  function paintBlockedTile(g, x, y, w, h, style) {
+    const px = x + 4, py = y + 4, pw = w - 8, ph = h - 8;
+    if (style === 'water') {
+      const wg = g.createLinearGradient(px, py, px, py + ph);
+      wg.addColorStop(0, '#195a75');
+      wg.addColorStop(0.55, '#104660');
+      wg.addColorStop(1, '#0b324a');
+      fillRR(g, px, py, pw, ph, 13, wg);
+      strokeRR(g, px + 0.5, py + 0.5, pw - 1, ph - 1, 13, 'rgba(143, 233, 253, 0.5)', 1.6);
+      // ripples
+      g.save();
+      g.beginPath(); rr(g, px + 1, py + 1, pw - 2, ph - 2, 12); g.clip();
+      g.strokeStyle = 'rgba(190, 246, 255, 0.36)';
+      g.lineWidth = 1.5;
+      for (let k = 0; k < 3; k++) {
+        g.beginPath();
+        for (let tx = 6; tx <= pw - 6; tx += 6) {
+          const ty = py + 22 + k * 22 + Math.sin(tx * 0.17 + k * 1.4) * 3;
+          if (tx === 6) g.moveTo(px + tx, ty); else g.lineTo(px + tx, ty);
+        }
+        g.stroke();
+      }
+      g.strokeStyle = 'rgba(170, 236, 255, 0.2)';
+      g.beginPath();
+      for (let tx = 10; tx <= pw - 8; tx += 8) {
+        const ty = py + 14 + Math.sin(tx * 0.15 + 2) * 3;
+        if (tx === 10) g.moveTo(px + tx, ty); else g.lineTo(px + tx, ty);
+      }
+      g.stroke();
+      // lily pads
+      ellipse(g, px + 26, py + 30, 16, 7, -0.15, '#2f7d58', 'rgba(9, 38, 26, 0.65)', 1.2);
+      g.beginPath(); g.moveTo(px + 26, py + 30); g.lineTo(px + 39, py + 25); g.strokeStyle = 'rgba(9, 38, 26, 0.55)'; g.lineWidth = 1.4; g.stroke();
+      ellipse(g, px + 58, py + 60, 12, 5.6, 0.25, '#3e8f63', 'rgba(9, 38, 26, 0.65)', 1.1);
+      circle(g, px + 26, py + 27, 3, '#ffe6ab');
+      circle(g, px + 60, py + 52, 2.2, '#ffd8a0');
+      g.restore();
+    } else if (style === 'ice') {
+      const ig = g.createLinearGradient(px, py, px + pw, py + ph);
+      ig.addColorStop(0, '#e9f8ff');
+      ig.addColorStop(0.45, '#b8def0');
+      ig.addColorStop(1, '#7fb4d2');
+      fillRR(g, px, py, pw, ph, 13, ig);
+      strokeRR(g, px + 0.5, py + 0.5, pw - 1, ph - 1, 13, 'rgba(255, 255, 255, 0.75)', 1.7);
+      g.save();
+      g.beginPath(); rr(g, px + 1, py + 1, pw - 2, ph - 2, 12); g.clip();
+      g.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      g.beginPath(); g.moveTo(px + 6, py + 8); g.lineTo(px + 46, py + 8); g.lineTo(px + 20, py + 34); g.lineTo(px + 6, py + 34); g.closePath(); g.fill();
+      g.strokeStyle = 'rgba(50, 104, 132, 0.48)';
+      g.lineWidth = 1.5; g.lineJoin = 'round';
+      g.beginPath();
+      g.moveTo(px + 16, py + 18); g.lineTo(px + 26, py + 28); g.lineTo(px + 22, py + 41); g.lineTo(px + 36, py + 52);
+      g.moveTo(px + 26, py + 28); g.lineTo(px + 40, py + 22); g.lineTo(px + 52, py + 26);
+      g.moveTo(px + 48, py + 48); g.lineTo(px + 57, py + 62); g.lineTo(px + 70, py + 66);
+      g.stroke();
+      // snowflake
+      g.strokeStyle = 'rgba(255, 255, 255, 0.8)'; g.lineWidth = 1.3;
+      const fx = px + 62, fy = py + 26;
+      for (let i = 0; i < 3; i++) {
+        const a = i * Math.PI / 3 + 0.2;
+        g.beginPath(); g.moveTo(fx - Math.cos(a) * 8, fy - Math.sin(a) * 8); g.lineTo(fx + Math.cos(a) * 8, fy + Math.sin(a) * 8); g.stroke();
+      }
+      g.restore();
+      glow(g, px + pw * 0.72, py + ph * 0.28, 22, '200, 244, 255', 0.3);
+    } else if (style === 'ash') {
+      const ag = g.createLinearGradient(px, py, px, py + ph);
+      ag.addColorStop(0, '#2c2523');
+      ag.addColorStop(0.5, '#191718');
+      ag.addColorStop(1, '#2e1c16');
+      fillRR(g, px, py, pw, ph, 13, ag);
+      strokeRR(g, px + 0.5, py + 0.5, pw - 1, ph - 1, 13, 'rgba(255, 138, 80, 0.5)', 1.6);
+      g.save();
+      g.beginPath(); rr(g, px + 1, py + 1, pw - 2, ph - 2, 12); g.clip();
+      g.fillStyle = 'rgba(7, 6, 7, 0.55)';
+      ellipse(g, px + pw * 0.45, py + ph * 0.52, 25, 17, 0.2, 'rgba(7, 6, 7, 0.58)');
+      g.strokeStyle = 'rgba(255, 144, 78, 0.86)';
+      g.lineWidth = 1.8; g.lineJoin = 'round';
+      g.beginPath();
+      g.moveTo(px + 18, py + 32); g.lineTo(px + 30, py + 40); g.lineTo(px + 24, py + 52); g.lineTo(px + 36, py + 62);
+      g.moveTo(px + 30, py + 40); g.lineTo(px + 48, py + 34); g.lineTo(px + 58, py + 42);
+      g.moveTo(px + 48, py + 58); g.lineTo(px + 60, py + 64); g.lineTo(px + 70, py + 58);
+      g.stroke();
+      g.strokeStyle = 'rgba(255, 206, 140, 0.7)'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(px + 30, py + 40); g.lineTo(px + 34, py + 46); g.moveTo(px + 48, py + 34); g.lineTo(px + 53, py + 37); g.stroke();
+      glow(g, px + 30, py + 52, 24, '255, 134, 72', 0.32);
+      for (const [ex, ey] of [[px + 52, py + 20], [px + 24, py + 66], [px + 65, py + 30]]) {
+        glow(g, ex, ey, 9, '255, 170, 100', 0.5);
+        circle(g, ex, ey, 1.5, 'rgba(255, 222, 160, 0.9)');
+      }
+      g.restore();
+    }
+  }
+
+  function paintBlockedCells(g, scene) {
+    if (!scene.blockedCells || !scene.blockedCells.length) return;
+    const style = scene.theme.blockedStyle || scene.blockedStyle;
+    for (const [r, c] of scene.blockedCells) {
+      paintBlockedTile(g, LAWN.x + c * LAWN.cw, LAWN.y + r * LAWN.ch, LAWN.cw, LAWN.ch, style);
+    }
+  }
+
+  function buildSceneBackground(scene) {
+    const c = buildBaseBackground();
+    const g = c.getContext('2d');
+    const th = scene.theme;
+    if (th.grade) {
+      g.save();
+      g.globalCompositeOperation = 'multiply';
+      g.globalAlpha = 0.56;
+      g.fillStyle = th.grade;
+      g.fillRect(0, 0, W, H);
+      g.restore();
+    }
+    if (th.washTop) {
+      const gr = g.createLinearGradient(0, 108, 0, 624);
+      gr.addColorStop(0, th.washTop);
+      gr.addColorStop(0.55, 'rgba(0,0,0,0)');
+      gr.addColorStop(1, th.washBottom || 'rgba(0,0,0,0)');
+      g.save();
+      g.fillStyle = gr;
+      g.fillRect(0, 108, W, 520);
+      g.restore();
+    }
+    if (th.blockedStyle === 'ice') {
+      // static snow flecks over the dark edges
+      for (let i = 0; i < 60; i++) {
+        const x = (i * 173.3 + 41) % W;
+        const y = 118 + ((i * 97.1) % 500);
+        g.globalAlpha = 0.14 + ((i % 5) * 0.055);
+        circle(g, x, y, 1 + (i % 3) * 0.5, '#f2fcff');
+      }
+      g.globalAlpha = 1;
+    } else if (th.blockedStyle === 'ash') {
+      for (let i = 0; i < 26; i++) {
+        const x = 160 + ((i * 197.3) % 800);
+        const y = 130 + ((i * 83.7) % 460);
+        glow(g, x, y, 7 + (i % 3) * 2, '255, 142, 80', 0.24 + (i % 4) * 0.04);
+      }
+    } else if (th.blockedStyle === 'water') {
+      for (let i = 0; i < 22; i++) {
+        const x = 70 + ((i * 211.3) % 1180);
+        const y = 120 + ((i * 79.1) % 480);
+        glow(g, x, y, 6, '150, 236, 255', 0.16);
+      }
+    }
+    paintBlockedCells(g, scene);
+    return c;
+  }
+
   function buildVignette() {
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
@@ -438,7 +589,9 @@
     return c;
   }
 
-  function drawAmbient(ctx, time) {
+  function drawAmbient(ctx, time, theme) {
+    const themeA = (theme && theme.fireflyA) || '255, 220, 140';
+    const themeB = (theme && theme.fireflyB) || '150, 236, 170';
     // drifting fireflies / pollen
     for (let i = 0; i < 22; i++) {
       const bx = (i * 173.31 + 61) % W;
@@ -447,7 +600,7 @@
       const y = by + Math.cos(time * (0.32 + (i % 4) * 0.05) + i * 2.1) * 30;
       const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(time * (1.1 + (i % 3) * 0.3) + i));
       const warm = i % 4 === 0;
-      glow(ctx, x, y, 10 + tw * 8, warm ? '255, 220, 140' : '150, 236, 170', 0.2 + tw * 0.35);
+      glow(ctx, x, y, 10 + tw * 8, warm ? themeA : themeB, 0.2 + tw * 0.35);
       circle(ctx, x, y, 1.4 + tw * 1.2, warm ? 'rgba(255, 238, 184, 0.9)' : 'rgba(206, 255, 200, 0.85)');
     }
     // low mist band over the lawn edge
@@ -1357,7 +1510,8 @@
     const bx = b.x != null ? b.x : D.BOSS_X;
     const by = b.baseY != null ? b.baseY : D.BOSS_BASE_Y;
     const phase = b.phase || 1;
-    const col = BOSS_PHASE_COLORS[phase] || BOSS_PHASE_COLORS[1];
+    const sceneColors = (D.SCENES[G.scene] || D.SCENES[0]).boss.colors;
+    const col = sceneColors[phase] || sceneColors[1];
     const pose = b.pose && b.poseTimer > 0 ? b.pose : null;
     const breathe = Math.sin(t * 1.05) * 3.2;
     const emberPulse = 0.62 + 0.3 * Math.sin(t * 2.6) + (pose ? 0.2 : 0);
@@ -1946,9 +2100,10 @@
           ctx.beginPath(); ctx.moveTo(Math.cos(a) * 38, Math.sin(a) * 38); ctx.lineTo(Math.cos(a) * 46, Math.sin(a) * 46); ctx.stroke();
         }
         ctx.restore();
-        fillRR(ctx, x - 40, y - 72, 80, 17, 8, 'rgba(8, 12, 16, 0.82)');
-        strokeRR(ctx, x - 39.5, y - 71.5, 79, 16, 8, 'rgba(255, 170, 138, 0.6)', 1);
-        text(ctx, 'BOULDER', x, y - 60, 8, PAL.peach, { font: 'mono', weight: 700, align: 'center', tracking: 0.8 });
+        const lblY = y < 200 ? y + 34 : y - 68;
+        fillRR(ctx, x - 40, lblY, 80, 17, 8, 'rgba(8, 12, 16, 0.82)');
+        strokeRR(ctx, x - 39.5, lblY + 0.5, 79, 16, 8, 'rgba(255, 170, 138, 0.6)', 1);
+        text(ctx, 'BOULDER', x, lblY + 12, 8, PAL.peach, { font: 'mono', weight: 700, align: 'center', tracking: 0.8 });
         // falling rock
         if (tg.timer > 0.08) {
           const fall = tg.timer / tg.max;
@@ -1977,7 +2132,9 @@
           ctx.closePath();
           ctx.fillStyle = rg; ctx.fill();
           ctx.strokeStyle = 'rgba(10, 8, 6, 0.85)'; ctx.lineWidth = 2; ctx.stroke();
-          ctx.strokeStyle = `rgba(${BOSS_PHASE_COLORS[G.boss ? G.boss.phase : 0] ? BOSS_PHASE_COLORS[G.boss.phase].rgb : '255, 170, 110'}, 0.82)`;
+          const crackCols = (D.SCENES[G.scene] || D.SCENES[0]).boss.colors;
+          const crackCol = crackCols[G.boss ? G.boss.phase : 1] || crackCols[1];
+          ctx.strokeStyle = `rgba(${crackCol.rgb}, 0.82)`;
           ctx.lineWidth = 2; ctx.lineJoin = 'round';
           ctx.beginPath(); ctx.moveTo(-10, -7); ctx.lineTo(-2, 0); ctx.lineTo(-7, 7); ctx.lineTo(2, 12); ctx.stroke();
           ctx.beginPath(); ctx.moveTo(6, -12); ctx.lineTo(9, -3); ctx.lineTo(4, 2); ctx.stroke();
@@ -2151,21 +2308,26 @@
     if (G.selectedSeed >= 0) {
       const def = D.PLANTS[D.SEED_ORDER[G.selectedSeed]];
       if (!def) return;
-      const canAfford = G.sun >= def.cost && G.seedCooldowns[G.selectedSeed] <= 0;
-      const valid = canAfford && !existing;
-      const tint = existing ? 'rgba(255, 110, 130, 0.17)' : valid ? 'rgba(255, 231, 166, 0.14)' : 'rgba(255, 255, 255, 0.055)';
+      const sceneNow = D.SCENES[G.scene] || D.SCENES[0];
+      const frozenSeed = G.cardFreeze && G.cardFreeze[G.selectedSeed] > 0;
+      const blockedHere = (sceneNow.blockedSet && sceneNow.blockedSet.has(row * LAWN.cols + col)) || (G.scorched || []).some((sc) => sc.timer > 0 && sc.row === row && sc.col === col);
+      const canAfford = G.sun >= def.cost && G.seedCooldowns[G.selectedSeed] <= 0 && !frozenSeed;
+      const valid = canAfford && !existing && !blockedHere;
+      const bad = existing || blockedHere;
+      const tint = bad ? 'rgba(255, 110, 130, 0.17)' : valid ? 'rgba(255, 231, 166, 0.14)' : 'rgba(255, 255, 255, 0.055)';
       fillRR(ctx, c.x - LAWN.cw / 2 + 5, c.y - LAWN.ch / 2 + 5, LAWN.cw - 10, LAWN.ch - 10, 12, tint);
-      strokeRR(ctx, c.x - LAWN.cw / 2 + 5.5, c.y - LAWN.ch / 2 + 5.5, LAWN.cw - 11, LAWN.ch - 11, 12, existing ? 'rgba(255, 122, 144, 0.75)' : valid ? 'rgba(255, 226, 160, 0.7)' : 'rgba(255, 255, 255, 0.22)', 1.8);
+      strokeRR(ctx, c.x - LAWN.cw / 2 + 5.5, c.y - LAWN.ch / 2 + 5.5, LAWN.cw - 11, LAWN.ch - 11, 12, bad ? 'rgba(255, 122, 144, 0.75)' : valid ? 'rgba(255, 226, 160, 0.7)' : 'rgba(255, 255, 255, 0.22)', 1.8);
       if (valid) {
         ctx.save();
         ctx.globalAlpha = 0.62;
         ctx.translate(c.x, c.y);
         paintPlant(ctx, { type: def.id, phase: 0.8, fireAnim: 0, prodPulse: 0, fuse: 0.65, maxFuse: def.fuse || 0.95, hp: 1, maxHp: 1 }, t);
         ctx.restore();
-      } else if (existing) {
+      } else if (bad) {
         ctx.save();
-        ctx.strokeStyle = 'rgba(255, 140, 140, 0.9)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+        ctx.strokeStyle = blockedHere ? 'rgba(180, 226, 255, 0.9)' : 'rgba(255, 140, 140, 0.9)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(c.x - 8, c.y - 32); ctx.lineTo(c.x + 8, c.y - 16); ctx.moveTo(c.x + 8, c.y - 32); ctx.lineTo(c.x - 8, c.y - 16); ctx.stroke();
+        if (blockedHere) text(ctx, 'NO ROOTS', c.x, c.y + 40, 7.4, 'rgba(214, 242, 255, 0.9)', { font: 'mono', weight: 700, align: 'center', tracking: 1 });
         ctx.restore();
       }
     }
@@ -2201,26 +2363,50 @@
       const def = D.PLANTS[D.SEED_ORDER[i]];
       const r = D.SEED_CARDS[i];
       const cd = Math.max(0, G.seedCooldowns ? G.seedCooldowns[i] || 0 : 0);
+      const frozen = Math.max(0, G.cardFreeze ? G.cardFreeze[i] || 0 : 0);
       const afford = G.sun >= def.cost;
-      const selected = G.selectedSeed === i;
+      const selected = G.selectedSeed === i && frozen <= 0;
       const hovered = G.hover && G.hover.uiSeed === i;
       fillRR(ctx, r.x, r.y, r.w, r.h, 10, selected ? 'rgba(26, 40, 34, 0.98)' : 'rgba(13, 25, 27, 0.96)');
       // accent top
       fillRR(ctx, r.x + 9, r.y + 2, r.w - 18, 2.5, 2, hexA(def.accent, selected ? 0.95 : 0.5));
       ctx.save();
-      ctx.globalAlpha = cd > 0 ? 0.32 : 1;
+      ctx.globalAlpha = cd > 0 || frozen > 0 ? 0.32 : 1;
       drawSeedIcon(ctx, def.id, r.x + 19, r.y + 2, 56);
       ctx.restore();
       text(ctx, def.name.toUpperCase(), r.x + r.w / 2, r.y + 65.5, 8.1, selected ? PAL.gold : PAL.text, { font: 'ui', weight: 800, align: 'center', tracking: 0.4 });
-      sunIcon(ctx, r.x + 29, r.y + 77, 3.6, afford && cd <= 0 ? 0.95 : 0.45);
+      sunIcon(ctx, r.x + 29, r.y + 77, 3.6, afford && cd <= 0 && frozen <= 0 ? 0.95 : 0.45);
       text(ctx, String(def.cost), r.x + 56, r.y + 79.8, 8.9, afford || cd > 0 ? PAL.gold : '#ff9292', { font: 'mono', weight: 700, align: 'center' });
-      if (!afford && cd <= 0) {
+      if (!afford && cd <= 0 && frozen <= 0) {
         fillRR(ctx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 9, 'rgba(40, 8, 12, 0.28)');
       }
       if (cd > 0) {
         fillRR(ctx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 9, 'rgba(4, 10, 14, 0.62)');
         text(ctx, `${cd.toFixed(1)}s`, r.x + r.w / 2, r.y + 48, 14, PAL.gold, { font: 'display', weight: 700, align: 'center' });
         text(ctx, 'RECHARGE', r.x + r.w / 2, r.y + 62, 6.4, PAL.muted, { font: 'mono', weight: 700, align: 'center', tracking: 1 });
+      }
+      if (frozen > 0) {
+        // frost-locked seed card
+        const fg = ctx.createLinearGradient(r.x, r.y, r.x + r.w, r.y + r.h);
+        fg.addColorStop(0, 'rgba(196, 244, 255, 0.82)');
+        fg.addColorStop(0.5, 'rgba(106, 190, 232, 0.78)');
+        fg.addColorStop(1, 'rgba(60, 112, 178, 0.86)');
+        fillRR(ctx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 9, fg);
+        strokeRR(ctx, r.x + 1.5, r.y + 1.5, r.w - 3, r.h - 3, 9, 'rgba(238, 252, 255, 0.95)', 2);
+        // icy corner shards
+        ctx.save();
+        ctx.globalAlpha = 0.75;
+        ctx.strokeStyle = '#f2fcff'; ctx.lineWidth = 1.3; ctx.lineCap = 'round';
+        for (const [sx, sy, ang] of [[r.x + 12, r.y + 12, 0.3], [r.x + r.w - 12, r.y + r.h - 10, 2.2], [r.x + r.w - 14, r.y + 12, 1.2]]) {
+          for (let k = 0; k < 3; k++) {
+            const a = ang + k * Math.PI / 3;
+            ctx.beginPath(); ctx.moveTo(sx - Math.cos(a) * 5, sy - Math.sin(a) * 5); ctx.lineTo(sx + Math.cos(a) * 5, sy + Math.sin(a) * 5); ctx.stroke();
+          }
+        }
+        ctx.restore();
+        fillRR(ctx, r.x + 8, r.y + 30, r.w - 16, 36, 8, 'rgba(6, 25, 44, 0.78)');
+        text(ctx, `${frozen.toFixed(1)}s`, r.x + r.w / 2, r.y + 48, 14, '#eafcff', { font: 'display', weight: 700, align: 'center' });
+        text(ctx, 'FROZEN', r.x + r.w / 2, r.y + 62, 7, '#a9ecff', { font: 'mono', weight: 700, align: 'center', tracking: 1.3 });
       }
       // border
       if (selected) {
@@ -2251,23 +2437,25 @@
   }
 
   function drawBossPanel(ctx, G, bp, t) {
+    const scene = D.SCENES[G.scene] || D.SCENES[0];
     const b = G.boss;
     const phase = b ? (b.phase || 1) : 1;
-    const col = BOSS_PHASE_COLORS[phase] || BOSS_PHASE_COLORS[1];
-    const name = D.BOSS.name.toUpperCase();
+    const col = scene.boss.colors[phase] || scene.boss.colors[1];
+    const name = (scene.bossName || D.BOSS.name).toUpperCase();
     text(ctx, name, bp.x + 18, bp.y + 26, 16, PAL.gold, { font: 'display', weight: 700, tracking: 1.8 });
-    const maxHp = b ? b.maxHp : D.BOSS.maxHp;
+    const maxHp = b ? b.maxHp : scene.boss.maxHp;
     const hp = b ? Math.max(0, b.hp) : 0;
     const ratio = maxHp > 0 ? hp / maxHp : 0;
-    text(ctx, b && b.dead ? 'THE CROWN IS BROKEN' : D.BOSS.phaseTitles[phase - 1] || 'Boss', bp.x + bp.w - 18, bp.y + 25, 8.5, hexA(col.hex, 0.9), { font: 'mono', weight: 700, align: 'right', tracking: 1.1 });
+    const roman = ['I', 'II', 'III'][phase - 1] || 'I';
+    text(ctx, b && b.dead ? 'THE CROWN IS BROKEN' : `SCENE ${String(scene.n).padStart(2, '0')} · PHASE ${roman}`, bp.x + bp.w - 18, bp.y + 25, 8.5, hexA(col.hex, 0.9), { font: 'mono', weight: 700, align: 'right', tracking: 1.1 });
     // bar
     const bx = bp.x + 18, by = bp.y + 36, bw = bp.w - 36, bh = 13;
     fillRR(ctx, bx, by, bw, bh, 6.5, 'rgba(4, 9, 12, 0.9)');
     if (ratio > 0) {
       const grad = ctx.createLinearGradient(bx, 0, bx + bw, 0);
       grad.addColorStop(0, col.hex);
-      grad.addColorStop(0.55, '#ff9a6a');
-      grad.addColorStop(1, '#ffe2a8');
+      grad.addColorStop(0.55, hexA(col.hex, 0.92));
+      grad.addColorStop(1, col.soft || '#ffe2a8');
       // clip the fill to the bar
       ctx.save();
       rr(ctx, bx + 1, by + 1, bw - 2, bh - 2, 5.5);
@@ -2278,7 +2466,7 @@
       ctx.fillRect(bx + 1, by + 1, (bw - 2) * ratio, 3);
       ctx.restore();
     }
-    for (const th of D.BOSS.phaseThresholds) {
+    for (const th of scene.boss.phaseThresholds) {
       const tx = bx + bw * th;
       ctx.fillStyle = 'rgba(5, 9, 12, 0.82)';
       ctx.fillRect(tx - 1.3, by - 1, 2.6, bh + 2);
@@ -2287,7 +2475,7 @@
     }
     strokeRR(ctx, bx + 0.5, by + 0.5, bw - 1, bh - 1, 6.5, 'rgba(255, 228, 180, 0.34)', 1.1);
     glow(ctx, bx + 26, by + bh / 2, 26, col.rgb, 0.22);
-    text(ctx, `Phase ${['I', 'II', 'III'][phase - 1] || 'I'} · ${maxHp ? Math.ceil(ratio * 100) : 0}%`, bx, bp.y + 67, 8.5, PAL.muted, { font: 'mono', weight: 600, tracking: 0.8 });
+    text(ctx, `Phase ${roman} · ${maxHp ? Math.ceil(ratio * 100) : 0}%`, bx, bp.y + 67, 8.5, PAL.muted, { font: 'mono', weight: 600, tracking: 0.8 });
     text(ctx, `${Math.ceil(hp).toLocaleString('en-US')} / ${maxHp.toLocaleString('en-US')}`, bp.x + bp.w - 18, bp.y + 67, 8.5, hexA(col.soft || PAL.gold, 0.95), { font: 'mono', weight: 600, align: 'right' });
   }
 
@@ -2474,25 +2662,28 @@
     ctx.restore();
   }
 
-  function drawTitleBossButton(ctx, r, hover) {
+  function pad2(n) { return String(Math.max(0, Math.floor(Number(n) || 0))).padStart(2, '0'); }
+
+  function drawTitleStartButton(ctx, r, hover, scene, idx) {
+    const accent = scene.accent || PAL.gold;
     ctx.save();
     ctx.shadowColor = 'rgba(255, 178, 80, 0.38)';
     ctx.shadowBlur = hover ? 30 : 18;
     ctx.shadowOffsetY = 5;
     const grad = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
-    grad.addColorStop(0, hover ? '#ffe3a3' : '#f9d58c');
+    grad.addColorStop(0, hover ? '#ffe8ae' : '#f9d58c');
     grad.addColorStop(0.52, '#f2c271');
     grad.addColorStop(1, '#dda451');
     fillRR(ctx, r.x, r.y, r.w, r.h, 15, grad);
     ctx.restore();
     strokeRR(ctx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 14, 'rgba(255, 243, 208, 0.86)', 2);
     strokeRR(ctx, r.x + 6, r.y + 6, r.w - 12, r.h - 12, 10, 'rgba(93, 54, 14, 0.28)', 1);
-    drawCrown(ctx, r.x + 34, r.y + 34, 9.5, '#3b260c');
-    glow(ctx, r.x + 34, r.y + 34, 30, '255, 244, 200', 0.25);
-    text(ctx, 'FACE THE HOLLOW KING', 640, r.y + 41, 21, '#261808', { font: 'display', weight: 700, align: 'center', tracking: 1.8 });
-    fillRR(ctx, r.x + r.w - 110, r.y + 20, 96, 24, 7, 'rgba(39, 25, 9, 0.82)');
-    text(ctx, 'ENTER / 1', r.x + r.w - 62, r.y + 36, 8.5, PAL.gold, { font: 'mono', weight: 700, align: 'center', tracking: 0.5 });
-    if (hover) { fillRR(ctx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 14, 'rgba(255, 255, 255, 0.08)'); }
+    drawCrown(ctx, r.x + 34, r.y + r.h / 2, 9.5, '#3b260c');
+    glow(ctx, r.x + 34, r.y + r.h / 2, 30, '255, 244, 200', 0.25);
+    text(ctx, `START SCENE ${pad2(idx + 1)} — ${scene.name.toUpperCase()}`, r.x + r.w / 2, r.y + r.h / 2 + 7, 18.2, '#261808', { font: 'display', weight: 700, align: 'center', tracking: 1.2 });
+    fillRR(ctx, r.x + r.w - 92, r.y + r.h / 2 - 12, 78, 24, 7, 'rgba(39, 25, 9, 0.82)');
+    text(ctx, 'ENTER', r.x + r.w - 53, r.y + r.h / 2 + 4, 8.2, PAL.gold, { font: 'mono', weight: 700, align: 'center', tracking: 0.6 });
+    if (hover) fillRR(ctx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 14, 'rgba(255, 255, 255, 0.08)');
   }
 
   function drawTitleEndlessButton(ctx, r, hover, unlocked, t) {
@@ -2515,15 +2706,70 @@
     ctx.restore();
     strokeRR(ctx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 12, unlocked ? 'rgba(139, 224, 176, 0.78)' : 'rgba(130, 162, 168, 0.28)', unlocked ? 1.7 : 1.2);
     if (unlocked) {
-      drawInfinity(ctx, r.x + 36, r.y + r.h / 2, 1.08, PAL.mint);
-      text(ctx, 'ENDLESS SIEGE', 640, r.y + r.h / 2 + 6, 18.5, PAL.mint, { font: 'display', weight: 700, align: 'center', tracking: 1.7 });
-      kbdChip(ctx, '2', r.x + r.w - 18, r.y + r.h / 2 + 3, 8.5, PAL.mint, 'right');
+      drawInfinity(ctx, r.x + 36, r.y + r.h / 2, 1.02, PAL.mint);
+      text(ctx, 'ENDLESS SIEGE', 640, r.y + r.h / 2 + 5, 17.5, PAL.mint, { font: 'display', weight: 700, align: 'center', tracking: 1.7 });
+      kbdChip(ctx, 'E', r.x + r.w - 18, r.y + r.h / 2 + 3, 8.5, PAL.mint, 'right');
       if (unlockedHover) fillRR(ctx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 12, 'rgba(255,255,255,0.035)');
     } else {
-      drawLock(ctx, r.x + 34, r.y + r.h / 2 - 2, 1.05, 'rgba(180, 198, 194, 0.62)');
-      text(ctx, 'ENDLESS SIEGE — LOCKED', 640, r.y + r.h / 2 + 5, 17.5, 'rgba(198, 213, 208, 0.7)', { font: 'display', weight: 700, align: 'center', tracking: 1.5 });
-      text(ctx, 'DEFEAT THE KING', r.x + r.w - 18, r.y + r.h / 2 + 3, 7.6, 'rgba(188, 205, 200, 0.55)', { font: 'mono', weight: 700, align: 'right', tracking: 1 });
+      drawLock(ctx, r.x + 34, r.y + r.h / 2 - 2, 1.0, 'rgba(180, 198, 194, 0.62)');
+      text(ctx, 'ENDLESS SIEGE — LOCKED', 640, r.y + r.h / 2 + 5, 16.5, 'rgba(198, 213, 208, 0.7)', { font: 'display', weight: 700, align: 'center', tracking: 1.5 });
+      text(ctx, 'CLEAR ALL FOUR SCENES', r.x + r.w - 18, r.y + r.h / 2 + 3, 7.4, 'rgba(188, 205, 200, 0.55)', { font: 'mono', weight: 700, align: 'right', tracking: 1 });
     }
+  }
+
+  function drawTitleSceneCard(ctx, r, scene, i, selected, hovered, unlocked, cleared) {
+    const accent = scene.accent || PAL.gold;
+    ctx.save();
+    if (!unlocked) ctx.globalAlpha = 0.78;
+    if (selected) {
+      ctx.shadowColor = hexA(accent, 0.42);
+      ctx.shadowBlur = 22;
+      ctx.shadowOffsetY = 4;
+    }
+    const bg = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
+    if (selected) {
+      bg.addColorStop(0, 'rgba(26, 48, 44, 0.98)');
+      bg.addColorStop(1, 'rgba(11, 28, 31, 0.98)');
+    } else {
+      bg.addColorStop(0, 'rgba(14, 30, 34, 0.94)');
+      bg.addColorStop(1, 'rgba(8, 19, 24, 0.95)');
+    }
+    fillRR(ctx, r.x, r.y, r.w, r.h, 12, bg);
+    ctx.restore();
+    ctx.save();
+    if (!unlocked) ctx.globalAlpha = 0.64;
+    if (selected) {
+      strokeRR(ctx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 11, hexA(accent, 0.92), 2.2);
+      fillRR(ctx, r.x + 12, r.y + 2, r.w - 24, 2.6, 2, hexA(accent, 0.95));
+    } else {
+      strokeRR(ctx, r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, 11, hovered && unlocked ? hexA(accent, 0.66) : 'rgba(108, 146, 144, 0.34)', hovered && unlocked ? 1.6 : 1.2);
+      fillRR(ctx, r.x + 12, r.y + 2, r.w - 24, 2.3, 2, hexA(accent, unlocked ? 0.46 : 0.2));
+    }
+    if (hovered && !selected && unlocked) fillRR(ctx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 11, 'rgba(255, 255, 255, 0.035)');
+    text(ctx, `SCENE ${pad2(i + 1)}`, r.x + 12, r.y + 18.5, 7.2, hexA(accent, unlocked ? 0.95 : 0.55), { font: 'mono', weight: 700, tracking: 1.2 });
+    // difficulty pips, top right
+    for (let k = 0; k < 4; k++) {
+      const px = r.x + r.w - 13 - (3 - k) * 8;
+      circle(ctx, px, r.y + 15.5, 2.4, unlocked && k < scene.stars ? accent : 'rgba(130, 158, 156, 0.32)');
+      if (unlocked && k < scene.stars) glow(ctx, px, r.y + 15.5, 8, '255, 230, 170', 0.2);
+    }
+    text(ctx, scene.name, r.x + 12, r.y + 39, 15, unlocked ? (selected ? PAL.gold : PAL.text) : 'rgba(190, 204, 200, 0.72)', { font: 'display', weight: 700, tracking: 0.2 });
+    if (unlocked) {
+      text(ctx, scene.bossName.toUpperCase(), r.x + 12, r.y + 54.5, 7, 'rgba(169, 192, 190, 0.86)', { font: 'mono', weight: 700, tracking: 0.5 });
+      text(ctx, scene.difficulty.toUpperCase(), r.x + 12, r.y + 67.5, 6.5, hexA(accent, selected ? 0.95 : 0.72), { font: 'mono', weight: 700, tracking: 1 });
+      if (cleared) {
+        const cxp = r.x + r.w - 17, cyp = r.y + r.h - 16;
+        circle(ctx, cxp, cyp, 8, 'rgba(15, 48, 42, 0.92)');
+        strokeRR(ctx, cxp - 7.5, cyp - 7.5, 15, 15, 8, hexA(PAL.mint, 0.8), 1.2);
+        ctx.save(); ctx.strokeStyle = PAL.mint; ctx.lineWidth = 1.7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.moveTo(cxp - 3.5, cyp + 0.2); ctx.lineTo(cxp - 1, cyp + 2.6); ctx.lineTo(cxp + 4, cyp - 2.8); ctx.stroke(); ctx.restore();
+      }
+    } else {
+      text(ctx, 'LOCKED', r.x + 12, r.y + 55.5, 7.2, 'rgba(190, 204, 200, 0.64)', { font: 'mono', weight: 700, tracking: 1.1 });
+      text(ctx, `CLEAR SCENE ${pad2(i)}`, r.x + 12, r.y + 67.5, 6.3, 'rgba(170, 190, 186, 0.5)', { font: 'mono', weight: 700, tracking: 0.7 });
+      drawLock(ctx, r.x + r.w - 22, r.y + r.h - 20, 0.8, 'rgba(184, 202, 198, 0.64)');
+    }
+    ctx.restore();
   }
 
   function drawTitleOverlay(ctx, G, t) {
@@ -2537,6 +2783,7 @@
     ctx.fillRect(0, 0, W, H);
 
     const P = D.TITLE_PANEL;
+    const scene = D.SCENES[G.scene] || D.SCENES[0];
     // panel image
     ctx.save();
     ctx.shadowColor = 'rgba(0, 0, 0, 0.68)';
@@ -2562,52 +2809,64 @@
     }
 
     const cx = 640;
-    text(ctx, 'A MOONLIT LANE DEFENSE', cx, P.y + 32, 9.2, PAL.mint, { font: 'mono', weight: 700, align: 'center', tracking: 3.2 });
+    const hoverTitle = G.hover && G.hover.uiTitle;
+    const hoverScene = G.hover && G.hover.uiScene >= 0 ? G.hover.uiScene : -1;
+    text(ctx, 'A MOONLIT LANE DEFENSE', cx, P.y + 28, 9.2, PAL.mint, { font: 'mono', weight: 700, align: 'center', tracking: 3.2 });
     // title with gradient & glow
-    const tg = ctx.createLinearGradient(0, P.y + 62, 0, P.y + 122);
+    const tg = ctx.createLinearGradient(0, P.y + 42, 0, P.y + 102);
     tg.addColorStop(0, '#fff5d4');
     tg.addColorStop(0.5, '#f7d488');
     tg.addColorStop(1, '#d99f4a');
     ctx.save();
     ctx.shadowColor = 'rgba(255, 180, 90, 0.28)';
     ctx.shadowBlur = 24;
-    text(ctx, 'BRAMBLEGUARD', cx, P.y + 105, 69, tg, { font: 'display', weight: 700, align: 'center', tracking: 2.4, stroke: 'rgba(26, 25, 12, 0.9)', lineWidth: 7 });
+    text(ctx, 'BRAMBLEGUARD', cx, P.y + 86, 64, tg, { font: 'display', weight: 700, align: 'center', tracking: 2.2, stroke: 'rgba(26, 25, 12, 0.9)', lineWidth: 7 });
     ctx.restore();
-    text(ctx, 'BRAMBLEGUARD', cx, P.y + 105, 69, tg, { font: 'display', weight: 700, align: 'center', tracking: 2.4 });
-    text(ctx, 'The Hollow King  &  the Endless Siege', cx, P.y + 132, 14, PAL.muted, { font: 'display', weight: 400, align: 'center', tracking: 0.6, style: 'italic' });
-    drawOrnament(ctx, cx, P.y + 150, 235, 'rgba(247, 212, 136, 0.42)', 0.9);
+    text(ctx, 'BRAMBLEGUARD', cx, P.y + 86, 64, tg, { font: 'display', weight: 700, align: 'center', tracking: 2.2 });
+    text(ctx, 'Four Crowns  &  the Endless Siege', cx, P.y + 108, 13.5, PAL.muted, { font: 'display', weight: 400, align: 'center', tracking: 0.6, style: 'italic' });
+    drawOrnament(ctx, cx, P.y + 122, 235, 'rgba(247, 212, 136, 0.42)', 0.9);
 
-    const hoverTitle = G.hover && G.hover.uiTitle;
-    drawTitleBossButton(ctx, D.TITLE_RECTS.boss, hoverTitle === 'boss');
+    // scene picker label
+    text(ctx, 'CHOOSE A SCENE', cx, P.y + 139, 8.2, PAL.dim, { font: 'mono', weight: 700, align: 'center', tracking: 2.2 });
+    // little arrows
+    kbdChip(ctx, '←', cx - 82, P.y + 137, 7.2, PAL.dim, 'center');
+    kbdChip(ctx, '→', cx + 82, P.y + 137, 7.2, PAL.dim, 'center');
+
+    for (let i = 0; i < D.TITLE_SCENE_RECTS.length; i++) {
+      const r = D.TITLE_SCENE_RECTS[i];
+      const sc = D.SCENES[i];
+      drawTitleSceneCard(ctx, r, sc, i, G.scene === i, hoverScene === i, isSceneUnlockedArt(G, i), !!(G.save.scenesCleared && G.save.scenesCleared[i]));
+    }
+
+    drawTitleStartButton(ctx, D.TITLE_RECTS.start, hoverTitle === 'start', scene, G.scene);
     const unlocked = !!(G.save && G.save.endlessUnlocked);
     drawTitleEndlessButton(ctx, D.TITLE_RECTS.endless, hoverTitle === 'endless', unlocked, t);
 
-    // Wardens strip
-    text(ctx, 'MEET THE WARDENS', cx, P.y + 327, 8.2, PAL.dim, { font: 'mono', weight: 700, align: 'center', tracking: 2.2 });
-    for (let i = 0; i < 6; i++) {
-      const def = D.PLANTS[D.SEED_ORDER[i]];
-      const ix = cx + (i - 2.5) * 88;
-      const iy = P.y + 358;
-      drawSeedIcon(ctx, def.id, ix - 25, iy - 25, 50);
-      text(ctx, def.name.toUpperCase(), ix, iy + 38, 7.2, PAL.muted, { font: 'ui', weight: 700, align: 'center', tracking: 0.5 });
-    }
-
-    text(ctx, 'Plant Wardens. Gather sun. Hold five lanes.', cx, P.y + 424, 12.4, PAL.text, { font: 'display', weight: 400, align: 'center', tracking: 0.4 });
-    text(ctx, 'Topple the Hollow King, then survive the endless night.', cx, P.y + 444, 11.2, PAL.muted, { font: 'ui', weight: 500, align: 'center' });
+    // selected scene blurb
+    text(ctx, `${scene.name} · ${scene.difficulty} — ${scene.blurb}`, cx, P.y + 366, 10.7, PAL.text, { font: 'ui', weight: 600, align: 'center' });
+    text(ctx, scene.blockedNote || '', cx, P.y + 384, 9.6, hexA(scene.accent || PAL.gold, 0.88), { font: 'ui', weight: 500, align: 'center' });
 
     // footer note / notice
-    let footer = 'Endless Siege unlocks when the Hollow King falls.';
+    const clearedCount = (G.save.scenesCleared || []).filter(Boolean).length;
+    let footer = `SCENES CLEARED ${pad2(clearedCount)} / 04  ·  CROWNS FELLED ${G.save.bossWins || 0}×  ·  ENDLESS LOCKED`;
     let footerColor = 'rgba(160, 183, 180, 0.82)';
+    if (G.save && G.save.endlessUnlocked) {
+      footer = `ALL SCENES CLEARED  ·  CROWNS FELLED ${G.save.bossWins || 0}×  ·  BEST ENDLESS WAVE ${pad2(G.save.bestWave || 0)}`;
+      footerColor = PAL.mint;
+    }
     if (G.titleNotice && G.titleNotice.t > 0) {
       footer = G.titleNotice.text;
       footerColor = PAL.peach;
-    } else if (G.save && G.save.endlessUnlocked) {
-      footer = `BEST ENDLESS WAVE ${String(G.save.bestWave || 0).padStart(2, '0')}   ·   HOLLOW KING FELLED ${G.save.bossWins || 0}×`;
-      footerColor = PAL.mint;
     }
-    text(ctx, footer, cx, P.y + 480, 9, footerColor, { font: 'mono', weight: 700, align: 'center', tracking: 1.2 });
-    text(ctx, '1–6 SELECT  ·  CLICK TO PLANT  ·  X TROWEL  ·  P PAUSE  ·  H FIELD GUIDE  ·  M SOUND', cx, P.y + 500, 8.1, PAL.dim, { font: 'mono', weight: 600, align: 'center', tracking: 0.35 });
+    text(ctx, footer, cx, P.y + 438, 8.8, footerColor, { font: 'mono', weight: 700, align: 'center', tracking: 1.1 });
+    text(ctx, '1–4 SELECT SCENE  ·  ←/→ BROWSE  ·  ENTER START  ·  E ENDLESS  ·  H GUIDE  ·  M SOUND', cx, P.y + 414, 8, PAL.dim, { font: 'mono', weight: 600, align: 'center', tracking: 0.35 });
     ctx.restore();
+  }
+
+  function isSceneUnlockedArt(G, i) {
+    if (i <= 0) return true;
+    if (G.save.endlessUnlocked) return true;
+    return !!(G.save.scenesCleared && G.save.scenesCleared[i - 1]);
   }
 
   function drawPauseOverlay(ctx, G, t) {
@@ -2631,6 +2890,9 @@
 
   function drawVictoryOverlay(ctx, G, t) {
     const v = G.victory || {};
+    const scene = D.SCENES[v.sceneIndex == null ? G.scene : v.sceneIndex] || D.SCENES[G.scene] || D.SCENES[0];
+    const isFinal = v.kind === 'final';
+    const next = isFinal ? null : (D.SCENES[v.nextSceneIndex] || D.SCENES[(v.sceneIndex == null ? G.scene : v.sceneIndex) + 1] || null);
     ctx.save();
     ctx.fillStyle = 'rgba(3, 8, 12, 0.72)';
     ctx.fillRect(0, 0, W, H);
@@ -2655,11 +2917,11 @@
       leaf(ctx, 8, 8, 24, 8, -0.1, 'rgba(60, 108, 72, 0.8)');
       ctx.restore();
     }
-    text(ctx, 'THE HOLLOW KING FALLS', 640, P.y + 36, 10.2, PAL.mint, { font: 'mono', weight: 700, align: 'center', tracking: 3 });
+    text(ctx, `${(v.bossName || scene.bossName).toUpperCase()} FALLS`, 640, P.y + 36, 10.2, hexA(v.kind === 'final' ? PAL.mint : (scene.accent || PAL.mint), 0.95), { font: 'mono', weight: 700, align: 'center', tracking: 3 });
     const tg = ctx.createLinearGradient(0, P.y + 52, 0, P.y + 100);
     tg.addColorStop(0, '#fff6d8'); tg.addColorStop(0.55, '#f7d488'); tg.addColorStop(1, '#dca650');
-    text(ctx, 'THE GARDEN HOLDS', 640, P.y + 88, 44, tg, { font: 'display', weight: 700, align: 'center', tracking: 1.8, stroke: 'rgba(24, 23, 12, 0.9)', lineWidth: 5.5 });
-    text(ctx, 'The crown of roots is broken. The Hearthbloom still breathes.', 640, P.y + 114, 12.4, PAL.muted, { font: 'display', align: 'center', style: 'italic' });
+    text(ctx, isFinal ? 'THE GARDEN HOLDS' : 'SCENE CLEARED', 640, P.y + 88, 44, tg, { font: 'display', weight: 700, align: 'center', tracking: 1.8, stroke: 'rgba(24, 23, 12, 0.9)', lineWidth: 5.5 });
+    text(ctx, isFinal ? 'The crown of roots is broken. The Hearthbloom still breathes.' : `${scene.name} is safe. The dark retreats — for now.`, 640, P.y + 114, 12.4, PAL.muted, { font: 'display', align: 'center', style: 'italic' });
     drawOrnament(ctx, 640, P.y + 132, 210, 'rgba(247, 212, 136, 0.42)', 0.9);
     const cards = [
       ['TIME', formatTime(v.time || 0)],
@@ -2677,14 +2939,22 @@
       text(ctx, cards[i][0], x + 16, y + 22, 8, PAL.dim, { font: 'mono', weight: 700, tracking: 1.4 });
       text(ctx, cards[i][1], x + 16, y + 47, 23, PAL.gold, { font: 'display', weight: 700, tracking: 0.8 });
     }
-    // unlocked badge
-    const badgeW = 326;
-    fillRR(ctx, 640 - badgeW / 2, P.y + 290, badgeW, 32, 16, 'rgba(15, 52, 48, 0.86)');
-    strokeRR(ctx, 640 - badgeW / 2 + 0.5, P.y + 290.5, badgeW - 1, 31, 15.5, 'rgba(139, 224, 176, 0.72)', 1.4);
-    drawInfinity(ctx, 640 - badgeW / 2 + 28, P.y + 306, 0.8, PAL.mint);
-    text(ctx, 'ENDLESS SIEGE UNLOCKED', 640 + 10, P.y + 310, 9.6, PAL.mint, { font: 'mono', weight: 700, align: 'center', tracking: 1.9 });
-    text(ctx, 'The night is not finished with you.', 640, P.y + 346, 13, PAL.text, { font: 'display', align: 'center', style: 'italic' });
-    text(ctx, 'Keep this garden. Endless waves begin the moment you continue.', 640, P.y + 366, 10.4, PAL.muted, { font: 'ui', weight: 500, align: 'center' });
+    // unlocked / next-scene badge
+    const badgeW = isFinal ? 326 : 360;
+    const badgeY = P.y + 290;
+    fillRR(ctx, 640 - badgeW / 2, badgeY, badgeW, 32, 16, 'rgba(15, 52, 48, 0.86)');
+    strokeRR(ctx, 640 - badgeW / 2 + 0.5, badgeY + 0.5, badgeW - 1, 31, 15.5, 'rgba(139, 224, 176, 0.72)', 1.4);
+    if (isFinal) {
+      drawInfinity(ctx, 640 - badgeW / 2 + 28, badgeY + 16, 0.8, PAL.mint);
+      text(ctx, 'ENDLESS SIEGE UNLOCKED', 640 + 10, badgeY + 20.5, 9.6, PAL.mint, { font: 'mono', weight: 700, align: 'center', tracking: 1.9 });
+      text(ctx, 'The night is not finished with you.', 640, P.y + 346, 13, PAL.text, { font: 'display', align: 'center', style: 'italic' });
+      text(ctx, 'Keep this garden. Endless waves begin the moment you continue.', 640, P.y + 366, 10.4, PAL.muted, { font: 'ui', weight: 500, align: 'center' });
+    } else {
+      drawCrown(ctx, 640 - badgeW / 2 + 28, badgeY + 14, 7.2, PAL.mint);
+      text(ctx, `NEXT — SCENE ${pad2(next ? next.n : 0)} · ${(next ? next.name : '').toUpperCase()}`, 640 + 10, badgeY + 20.5, 9.4, PAL.mint, { font: 'mono', weight: 700, align: 'center', tracking: 1.5 });
+      text(ctx, 'The crown moves on. Another garden calls.', 640, P.y + 346, 13, PAL.text, { font: 'display', align: 'center', style: 'italic' });
+      text(ctx, next ? `${next.bossName} — ${next.difficulty}. ${next.blockedNote}` : '', 640, P.y + 366, 10.1, PAL.muted, { font: 'ui', weight: 500, align: 'center' });
+    }
     // primary button
     const r = D.VICTORY_RECT;
     const hover = G.hover && G.hover.uiButton === 'continue';
@@ -2696,7 +2966,8 @@
     ctx.restore();
     strokeRR(ctx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 12, 'rgba(139, 224, 176, 0.86)', 1.8);
     glow(ctx, 640, r.y + r.h / 2, 240, '139, 224, 176', 0.07);
-    text(ctx, 'ENTER — CONTINUE TO ENDLESS SIEGE', 640, r.y + 35, 16.5, '#f1fff5', { font: 'display', weight: 700, align: 'center', tracking: 1.3 });
+    const actionLabel = isFinal ? 'ENTER — CONTINUE TO ENDLESS SIEGE' : `ENTER — FACE ${(next ? next.bossName : 'THE NEXT CROWN').toUpperCase()}`;
+    text(ctx, actionLabel, 640, r.y + 35, 16.5, '#f1fff5', { font: 'display', weight: 700, align: 'center', tracking: 1.3 });
     text(ctx, 'T — RETURN TO TITLE', 640, P.y + 470, 9, PAL.dim, { font: 'mono', weight: 600, align: 'center', tracking: 1.2 });
     ctx.restore();
   }
@@ -2728,7 +2999,9 @@
       leaf(ctx, 8, 8, 23, 7.5, -0.1, 'rgba(82, 66, 66, 0.8)');
       ctx.restore();
     }
-    text(ctx, endless ? 'ENDLESS SIEGE' : 'THE HOLLOW KING ENDURES', 640, P.y + 34, 10, PAL.rose, { font: 'mono', weight: 700, align: 'center', tracking: 3 });
+    const goScene = D.SCENES[s.scene == null ? G.scene : s.scene] || D.SCENES[G.scene] || D.SCENES[0];
+    const goName = s.bossName || goScene.bossName || 'THE HOLLOW KING';
+    text(ctx, endless ? 'ENDLESS SIEGE' : `${goName.toUpperCase()} ENDURES`, 640, P.y + 34, 10, PAL.rose, { font: 'mono', weight: 700, align: 'center', tracking: 3 });
     const tg = ctx.createLinearGradient(0, P.y + 48, 0, P.y + 92);
     tg.addColorStop(0, '#ffe3d6'); tg.addColorStop(0.5, '#ffa4ac'); tg.addColorStop(1, '#dc6b77');
     text(ctx, 'THE GARDEN FALLS', 640, P.y + 82, 43, tg, { font: 'display', weight: 700, align: 'center', tracking: 2, stroke: 'rgba(30, 12, 14, 0.92)', lineWidth: 5 });
@@ -2743,7 +3016,7 @@
       ];
     } else {
       cards = [
-        ["KING'S REMAINING", `${Math.max(0, Math.round(s.bossRemaining == null ? (G.boss ? (G.boss.hp / G.boss.maxHp) * 100 : 0) : s.bossRemaining))}%`],
+        ['CROWN REMAINING', `${Math.max(0, Math.round(s.bossRemaining == null ? (G.boss ? (G.boss.hp / G.boss.maxHp) * 100 : 0) : s.bossRemaining))}%`],
         ['TIME', formatTime(s.time || 0)],
         ['ROTLINGS FELLED', String(s.kills || 0)],
       ];
@@ -2772,9 +3045,43 @@
     strokeRR(ctx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 12, 'rgba(255, 157, 144, 0.8)', 1.7);
     text(ctx, 'ENTER — TRY AGAIN', 640, r.y + 34, 18, '#ffe6d2', { font: 'display', weight: 700, align: 'center', tracking: 1.7 });
     let hint = 'T — RETURN TO TITLE';
-    if (!endless && G.save && G.save.endlessUnlocked) hint = '2 — ENDLESS SIEGE   ·   T — RETURN TO TITLE';
+    if (!endless && G.save && G.save.endlessUnlocked) hint = 'E — ENDLESS SIEGE   ·   T — RETURN TO TITLE';
     text(ctx, hint, 640, P.y + 344, 9, PAL.dim, { font: 'mono', weight: 600, align: 'center', tracking: 1.1 });
     ctx.restore();
+  }
+
+  // -------------------------------------------------------------------------
+  // Scorched landing tiles (Cinder Hollow boulders)
+  // -------------------------------------------------------------------------
+  function drawScorched(ctx, G, t) {
+    if (!G.scorched || !G.scorched.length) return;
+    for (const sc of G.scorched) {
+      if (sc.timer <= 0) continue;
+      const c = D.cellCenter(sc.row, sc.col);
+      const pulse = 0.5 + 0.5 * Math.sin(t * 7 + sc.row * 1.7 + sc.col);
+      const edge = Math.min(1, sc.timer / 0.5);
+      ctx.save();
+      fillRR(ctx, c.x - 41, c.y - 46, 82, 92, 13, `rgba(12, 8, 6, ${0.48 + 0.14 * edge})`);
+      strokeRR(ctx, c.x - 40.5, c.y - 45.5, 81, 91, 13, `rgba(255, 138, 78, ${0.45 + 0.28 * pulse})`, 1.8);
+      glow(ctx, c.x, c.y + 10, 44, '255, 122, 62', 0.16 + 0.12 * pulse);
+      // dark cracked earth
+      ellipse(ctx, c.x, c.y + 12, 30, 17, 0.15, 'rgba(8, 6, 6, 0.55)');
+      ctx.strokeStyle = `rgba(255, 152, 86, ${0.5 + 0.36 * pulse})`;
+      ctx.lineWidth = 1.7; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(c.x - 27, c.y + 2); ctx.lineTo(c.x - 14, c.y + 10); ctx.lineTo(c.x - 19, c.y + 22); ctx.lineTo(c.x - 5, c.y + 30);
+      ctx.moveTo(c.x - 14, c.y + 10); ctx.lineTo(c.x + 2, c.y + 4); ctx.lineTo(c.x + 14, c.y + 11);
+      ctx.moveTo(c.x + 6, c.y + 26); ctx.lineTo(c.x + 19, c.y + 32); ctx.lineTo(c.x + 29, c.y + 24);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 214, 154, ${0.4 + 0.3 * pulse})`; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(c.x - 14, c.y + 10); ctx.lineTo(c.x - 10, c.y + 15); ctx.moveTo(c.x + 2, c.y + 4); ctx.lineTo(c.x + 7, c.y + 7); ctx.stroke();
+      for (const [dx, dy] of [[-22, 22], [18, 6], [2, 34]]) {
+        glow(ctx, c.x + dx, c.y + dy, 8, '255, 168, 96', 0.3 + 0.25 * pulse);
+        circle(ctx, c.x + dx, c.y + dy, 1.3, 'rgba(255, 230, 180, 0.9)');
+      }
+      text(ctx, 'SCORCHED', c.x, c.y + 42, 6.2, `rgba(255, 196, 140, ${0.6 + 0.3 * pulse})`, { font: 'mono', weight: 700, align: 'center', tracking: 1 });
+      ctx.restore();
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -2782,9 +3089,12 @@
   // -------------------------------------------------------------------------
   function render(ctx, G) {
     const t = G.time || 0;
+    const scene = D.SCENES[G.scene] || D.SCENES[0];
     ctx.clearRect(0, 0, W, H);
-    if (bgCanvas) ctx.drawImage(bgCanvas, 0, 0);
-    drawAmbient(ctx, t);
+    const bg = bgCanvases[G.scene];
+    if (bg) ctx.drawImage(bg, 0, 0);
+    drawAmbient(ctx, t, scene.theme);
+    drawScorched(ctx, G, t);
     drawPortal(ctx, G, t);
     if (G.boss) drawBoss(ctx, G.boss, t, G);
     drawHearthbloom(ctx, G, t);
@@ -2815,7 +3125,7 @@
   }
 
   function init() {
-    bgCanvas = buildBackground();
+    bgCanvases = D.SCENES.map((scene) => buildSceneBackground(scene));
     vignetteCanvas = buildVignette();
     seedIcons = buildSeedIcons();
   }

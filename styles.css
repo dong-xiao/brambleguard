@@ -22,7 +22,7 @@
 
 * { box-sizing: border-box; }
 
-html { color-scheme: dark; }
+html { color-scheme: dark; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
 body {
   margin: 0;
@@ -54,6 +54,7 @@ body::before {
 }
 
 button, canvas { -webkit-tap-highlight-color: transparent; }
+button { touch-action: manipulation; }
 
 kbd {
   display: inline-block;
@@ -349,6 +350,7 @@ kbd {
   letter-spacing: 0.08em;
 }
 .who.sun { color: var(--amber); border-color: rgba(255, 180, 84, 0.34); }
+.who.scenes { color: var(--cyan); border-color: rgba(139, 233, 253, 0.34); }
 .who.dig { color: var(--peach); border-color: rgba(255, 157, 122, 0.34); }
 .who.mouse { color: var(--cyan); border-color: rgba(139, 233, 253, 0.32); }
 .who.sys { color: var(--mint); border-color: rgba(139, 224, 176, 0.32); }
@@ -595,6 +597,19 @@ kbd {
   .tips li, .field-manual .key-row { font-size: 10.8px; }
   .action-bar .btn { padding: 9px 9px; font-size: 9.5px; flex: 1 1 auto; }
   .footer { font-size: 7.4px; }
+}
+/* iPad / touch: comfortable hit targets, no hover dependency */
+@media (hover: none), (pointer: coarse) {
+  .page { padding: 10px 10px 18px; }
+  .cabinet { padding: 7px 7px 6px; border-radius: 18px; }
+  .screen-frame { padding: 4px; border-radius: 13px; }
+  .masthead { padding: 2px 6px 10px; }
+  .btn { min-height: 46px; padding: 11px 14px; }
+  .action-bar { gap: 10px; }
+  .guide-close { width: 44px; height: 44px; font-size: 22px; }
+  .guide-foot .btn { min-height: 46px; padding: 12px 18px; }
+  .guide-card .btn { min-height: 44px; }
+  .screen-inner { touch-action: manipulation; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }

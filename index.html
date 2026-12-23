@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#08111c">
+  <title>Brambleguard — The Hollow King & the Endless Siege</title>
+  <meta name="description" content="Brambleguard is an original moonlit lane-defense game: grow Wardens, hold five lanes against the Hollow King's Rotlings, then survive the Endless Siege.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="styles.css?v=5">
+</head>
+<body>
+  <a class="skip-link" href="#game">Skip to the game</a>
+  <div class="page">
+    <header class="masthead">
+      <div class="eyebrow"><span class="moon-dot"></span> A MOONLIT LANE DEFENSE <span class="sep">·</span> BOSS + ENDLESS</div>
+      <h1>BRAMBLE<span>GUARD</span></h1>
+      <p class="tagline">The Hollow King &amp; the Endless Siege</p>
+    </header>
+
+    <main class="cabinet">
+      <div class="screen-frame">
+        <div class="screen-inner">
+          <canvas id="game" width="1280" height="720" tabindex="0" aria-label="Brambleguard game board. Use your mouse or touch to pick a Warden and plant it on the lawn. Keyboard shortcuts: 1 to 6 select a Warden, X trowel, P pause, H field guide, M sound, T title."></canvas>
+          <div class="screen-glare" aria-hidden="true"></div>
+          <div class="screen-scanlines" aria-hidden="true"></div>
+        </div>
+      </div>
+      <div class="action-bar" role="group" aria-label="Game controls">
+        <button type="button" class="btn btn-gold" data-action="boss"><span class="btn-label">Face the King</span><kbd>1</kbd></button>
+        <button type="button" class="btn btn-moss" data-action="endless"><span class="btn-label">Endless: Locked</span><kbd>2</kbd></button>
+        <button type="button" class="btn btn-ghost" data-action="pause"><span class="btn-label">Pause</span><kbd>P</kbd></button>
+        <button type="button" class="btn btn-ghost" data-action="guide"><span class="btn-label">Field Guide</span><kbd>H</kbd></button>
+        <button type="button" class="btn btn-ghost" data-action="mute" aria-pressed="false"><span class="btn-label">Sound: On</span><kbd>M</kbd></button>
+        <button type="button" class="btn btn-ghost" data-action="title"><span class="btn-label">Title</span><kbd>T</kbd></button>
+      </div>
+    </main>
+
+    <section class="field-manual" aria-label="How to play">
+      <article class="manual-card">
+        <h2><span class="card-mark"></span>Controls</h2>
+        <div class="key-row"><span class="who mouse">MOUSE</span><span><b>Click a seed card</b> (or press <kbd>1</kbd>–<kbd>6</kbd>), then click a lawn tile to plant.</span></div>
+        <div class="key-row"><span class="who sun">SUN</span><span>Click glowing sun tokens to gather them. Sunblooms and sky drops keep the garden fed.</span></div>
+        <div class="key-row"><span class="who dig">X</span><span><b>Trowel</b> — dig up a Warden and free its tile.</span></div>
+        <div class="key-row"><span class="who sys">SYS</span><span><kbd>P</kbd> pause</span><span><kbd>H</kbd> guide</span><span><kbd>M</kbd> sound</span><span><kbd>T</kbd> title</span><span><kbd>Enter</kbd> start / continue / retry</span></div>
+      </article>
+      <article class="manual-card">
+        <h2><span class="card-mark"></span>Garden laws</h2>
+        <ul class="tips">
+          <li><b>Wardens hold, Rotlings bite.</b> Each Rotling stops at the first Warden in its lane. Every lane's <b>Bramble Mower</b> is a one-time emergency sweep.</li>
+          <li><b>Hold the Hearthbloom.</b> Its health is the bar at the top-left. If it wilts to 0%, the garden falls.</li>
+          <li><b>Read the King's tells.</b> A glowing lane means <b>Briar Stomp</b> — it crushes the rightmost Warden in that lane. Rune circles mean <b>Boulder Toss</b> — pull that tile's Warden or sacrifice it.</li>
+          <li><b>Three phases.</b> The Hollow King gains boulders at 66% health, then double boulders and faster stomps at 33%. Phase II adds Bulwarks; Phase III adds Goliaths.</li>
+          <li><b>Victory is not the end.</b> Defeating the Hollow King unlocks <b>Endless Siege</b>. Continue the same garden — healed Wardens, +25 Hearthbloom, +100 sun — into infinitely scaling waves.</li>
+        </ul>
+      </article>
+    </section>
+
+    <footer class="footer">
+      <span>BRAMBLEGUARD — AN ORIGINAL LANE-DEFENSE TRIBUTE. NO ENGINES, NO ASSETS, NO NETWORK.</span>
+      <span class="footer-dim">Grow wardens. Read the tells. Outlast the night.</span>
+    </footer>
+  </div>
+
+  <dialog id="guideDialog" class="guide-dialog" aria-labelledby="guideTitle">
+    <div class="guide-inner">
+      <header class="guide-head">
+        <div>
+          <div class="guide-kicker">FIELD GUIDE · THE NIGHT GARDEN</div>
+          <h2 id="guideTitle">How to hold the garden</h2>
+          <p class="guide-sub">The Hollow King's Rotlings march from the dark grove on the right. You have six Wardens, five lanes, one Hearthbloom, and all the time the moon allows.</p>
+        </div>
+        <button type="button" class="guide-close" data-close-guide aria-label="Close field guide">×</button>
+      </header>
+      <div class="guide-body">
+        <div class="guide-grid">
+          <article class="guide-card">
+            <span class="guide-num">01</span>
+            <h3>Sun first, teeth second</h3>
+            <p>Click glowing <b>sun tokens</b> before they fade — they also settle on their own after 8 seconds. <b>Sunbloom</b> (50 sun) drops a 25-sun token every 7.6s, and the sky sends one every ~5s. Build two or three Sunblooms early, then keep a Thornspitter in every threatened lane.</p>
+          </article>
+          <article class="guide-card">
+            <span class="guide-num">02</span>
+            <h3>Your six Wardens</h3>
+            <ul class="guide-list">
+              <li><b>Sunbloom — 50</b> · garden economy. 180 HP, fragile.</li>
+              <li><b>Thornspitter — 100</b> · 22 damage every 1.35s down its lane.</li>
+              <li><b>Barkwall — 50</b> · 900 HP wall; buy time and shield shooters.</li>
+              <li><b>Frostbud — 150</b> · 16 damage + 50% slow for 2.6s.</li>
+              <li><b>Twinspike — 175</b> · two thorns a volley; 44 damage.</li>
+              <li><b>Emberpod — 125</b> · 1800 damage in a 3×3 blast after 0.95s. Save it for clusters.</li>
+            </ul>
+            <p>Seed cards recharge individually; a card only works when its cost is gold. Press <kbd>1</kbd>–<kbd>6</kbd> to pick a seed, then click a tile. <kbd>X</kbd> arms the trowel.</p>
+          </article>
+          <article class="guide-card">
+            <span class="guide-num">03</span>
+            <h3>Know the Rotlings</h3>
+            <ul class="guide-list">
+              <li><b>Mossling</b> · 220 HP, slow, 16 bite. The standard mulch.</li>
+              <li><b>Skitter</b> · 140 HP, fast, 11 bite. Kill these first.</li>
+              <li><b>Bulwark</b> · 720 HP, armoured, 34 bite. Frostbud slows its march.</li>
+              <li><b>Goliath</b> · 1500 HP, 78 bite. Frost + concentrated fire; lead its lane with a Barkwall.</li>
+            </ul>
+            <p>Every lane holds one <b>Bramble Mower</b> at the left of the lawn. The first Rotling that reaches it triggers a full-lane sweep. Once a mower is spent, Rotlings can reach the Hearthbloom.</p>
+          </article>
+          <article class="guide-card">
+            <span class="guide-num">04</span>
+            <h3>Reading the Hollow King</h3>
+            <p>The King sits beyond the right edge of the lawn; every thorn that leaves the lawn strikes him. He has three phases at <b>66%</b> and <b>33%</b> health.</p>
+            <ul class="guide-list">
+              <li><b>Briar Stomp</b> — a whole lane glows rose with root lines. After 1.5s the rightmost Warden in that lane takes <b>260 damage</b>. Sacrifice a cheap Barkwall, or pull the target with the trowel and let the stomp hit nothing.</li>
+              <li><b>Boulder Toss</b> (Phase II+) — spinning rune circles mark tiles. After 1.7s a boulder crushes the Warden there for <b>300 damage</b>. Move it, or accept the loss. Phase III throws two at once.</li>
+              <li>Phase II (<b>The Root Awakens</b>) brings Bulwarks and boulders. Phase III (<b>Root Rage</b>) brings Goliaths, double boulders and a faster stomp/add cadence.</li>
+            </ul>
+          </article>
+          <article class="guide-card">
+            <span class="guide-num">05</span>
+            <h3>Endless Siege</h3>
+            <p>Defeat the Hollow King to unlock Endless Siege. On the victory screen, <kbd>Enter</kbd> carries the <b>same garden</b> forward: every Warden is healed, the Hearthbloom regains 25%, you gain 100 sun, and every seed recharges.</p>
+            <p>Then the waves never stop. Each is larger, tougher and faster; every fifth wave brings a Goliath (two on every tenth). Waves clear when all their Rotlings fall, granting bonus sun. <b>Best wave</b> is saved locally. Endless Siege also becomes available from the title screen.</p>
+          </article>
+          <article class="guide-card">
+            <span class="guide-num">06</span>
+            <h3>Field notes</h3>
+            <ul class="guide-list">
+              <li>Sunblooms behind Barkwalls; shooters in the middle columns; keep the front column for losses.</li>
+              <li>Frostbud's slow is worth more than its damage — put it in front of a lane with Twinspikes behind.</li>
+              <li>Emberpod ignores no one in its 3×3; drop it one tile left of a clumped wave.</li>
+              <li>When a boulder rune appears, dig the Warden with <kbd>X</kbd> and re-plant after the impact to deny the King the kill.</li>
+              <li>Your first minutes are preparation: the first Rotling arrives ~10s after the King awakens. Plant Sunblooms first.</li>
+            </ul>
+          </article>
+        </div>
+        <div class="guide-note">
+          <b>Full controls:</b> <span>Mouse/tap — select &amp; plant</span> · <span><kbd>1</kbd>–<kbd>6</kbd> pick a seed</span> · <span><kbd>X</kbd> trowel</span> · <span><kbd>P</kbd> pause</span> · <span><kbd>M</kbd> sound</span> · <span><kbd>T</kbd> title</span> · <span><kbd>H</kbd> this guide</span>. The garden freezes while you read.
+        </div>
+      </div>
+      <footer class="guide-foot">
+        <span class="guide-keys"><kbd>H</kbd> or <kbd>Esc</kbd> close · <kbd>Enter</kbd> start</span>
+        <button type="button" class="btn btn-gold" data-close-guide>Back to the garden</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <script src="js/data.js?v=5"></script>
+  <script src="js/audio.js?v=5"></script>
+  <script src="js/art.js?v=5"></script>
+  <script src="js/game.js?v=5"></script>
+</body>
+</html>
